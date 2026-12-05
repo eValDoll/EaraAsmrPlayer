@@ -1315,56 +1315,13 @@ class AlbumDetailViewModel @Inject constructor(
                 }
                 val locale = metadataLocale()
                 lastMetadataLocale = locale
-                val (dlsiteInitialDetail, dlsiteRecommendations) = coroutineScope {
-                    val initialDeferred = async {
-                        runCatching { dlsiteScraper.getInitialWorkDetail(workno, locale = locale) }.getOrNull()
-                    }
-                    val recDeferred = async {
-                        runCatching { dlsiteScraper.getRecommendations(workno, locale = locale) }
-                            .getOrDefault(DlsiteRecommendations())
-                    }
-                    initialDeferred.await() to recDeferred.await()
-                }
-                val dlsiteWorkInfo = dlsiteInitialDetail?.workInfo
-                val dlsiteTrialTracks = dlsiteInitialDetail?.trialTracks.orEmpty()
+                val dlsiteInitialDetail = dlsiteScraper.getInitialWorkDetail(workno, locale)
+                val dlsiteWorkInfo = dlsiteInitialDetail.workInfo
+                val dlsiteTrialTracks = dlsiteInitialDetail.trialTracks
 
                 val dlsiteInfo = dlsiteWorkInfo?.album
                 val dlsiteGalleryUrls = dlsiteWorkInfo?.galleryUrls.orEmpty()
-                
-                fun mergePreferNonBlank(
-                    primary: List<DlsiteRecommendedWork>,
-                    secondary: List<DlsiteRecommendedWork>
-                ): List<DlsiteRecommendedWork> {
-                    if (primary.isEmpty()) return secondary
-                    if (secondary.isEmpty()) return primary
-                    val secondaryById = secondary.associateBy { it.rjCode.trim().uppercase() }
-                    val merged = primary.map { p ->
-                        val s = secondaryById[p.rjCode.trim().uppercase()]
-                        if (s == null) {
-                            p
-                        } else {
-                            p.copy(
-                                title = p.title.ifBlank { s.title },
-                                coverUrl = p.coverUrl.ifBlank { s.coverUrl },
-                                ribbon = p.ribbon ?: s.ribbon
-                            )
-                        }
-                    }
-                    val existing = merged.mapTo(hashSetOf()) { it.rjCode.trim().uppercase() }
-                    val appended = secondary.filter { it.rjCode.trim().uppercase() !in existing }
-                    return (merged + appended).distinctBy { it.rjCode.trim().uppercase() }
-                }
 
-                val fallbackRecs = dlsiteWorkInfo?.recommendations ?: DlsiteRecommendations()
-                val circleWorks = mergePreferNonBlank(dlsiteRecommendations.circleWorks, fallbackRecs.circleWorks)
-                val sameVoiceWorks = mergePreferNonBlank(dlsiteRecommendations.sameVoiceWorks, fallbackRecs.sameVoiceWorks)
-                val alsoBoughtWorks = mergePreferNonBlank(dlsiteRecommendations.alsoBoughtWorks, fallbackRecs.alsoBoughtWorks)
-                
-                val dlsiteRecommendationsRaw = DlsiteRecommendations(
-                    circleWorks = circleWorks,
-                    sameVoiceWorks = sameVoiceWorks,
-                    alsoBoughtWorks = alsoBoughtWorks
-                )
                 val updated = (_uiState.value as? AlbumDetailUiState.Success)?.model ?: return@launch
                 if (token != dlsiteLoadToken) return@launch
                 val displayAlbum = mergeDetailHeaderAlbum(
@@ -1381,7 +1338,7 @@ class AlbumDetailViewModel @Inject constructor(
                         dlsiteInfo = if (updated.preserveHeaderAlbumMetadata) updated.dlsiteInfo else dlsiteInfo,
                         dlsiteGalleryUrls = dlsiteGalleryUrls,
                         dlsiteTrialTracks = dlsiteTrialTracks,
-                        dlsiteRecommendations = dlsiteRecommendationsRaw,
+                        dlsiteRecommendations = dlsiteInitialDetail.recommendations,
                         hasLoadedInitialDlsiteContent = true,
                         isLoadingDlsite = false
                     )

@@ -24,7 +24,6 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.jsoup.Jsoup
 import org.jsoup.Connection
 import org.jsoup.nodes.Document
-import org.jsoup.nodes.Element
 import java.io.IOException
 import java.net.URI
 import java.net.URLDecoder
@@ -223,13 +222,13 @@ internal fun buildDlsiteSearchUrls(
 
 data class DlsiteWorkInfo(
     val album: Album,
-    val galleryUrls: List<String>,
-    val recommendations: DlsiteRecommendations
+    val galleryUrls: List<String>
 )
 
 data class DlsiteWorkInitialDetail(
     val workInfo: DlsiteWorkInfo?,
-    val trialTracks: List<Track> = emptyList()
+    val trialTracks: List<Track> = emptyList(),
+    val recommendations: DlsiteRecommendations = DlsiteRecommendations()
 )
 
 data class DlsiteRecommendedWork(
@@ -273,10 +272,6 @@ class DLSiteScraper @Inject constructor(
     private fun connect(url: String, locale: String? = null): Connection =
         buildDlsitePageConnection(url, authStore.getDlsiteCookie(), locale)
 
-    private fun parseRecommendHtml(doc: Document): List<DlsiteRecommendedWork> {
-        return DlsiteRecommendHtmlParser.parse(doc)
-    }
-
     private suspend fun fetchWorkPage(workId: String, locale: String? = null): WorkPage? {
         val clean = workId.trim().uppercase()
         if (clean.isBlank()) return null
@@ -300,62 +295,6 @@ class DLSiteScraper @Inject constructor(
         }
         return null
     }
-
-    suspend fun getRecommendations(workId: String, locale: String? = null): DlsiteRecommendations =
-        withContext(Dispatchers.IO) {
-            val clean = workId.trim().uppercase()
-            if (clean.isBlank()) return@withContext DlsiteRecommendations()
-
-            // 1. 获取主页面以查找异步加载推荐的 data-href
-            val mainDoc = runCatching { runInterruptible { connect("$workBaseUrl$clean.html", locale = locale).get() } }.getOrNull()
-
-            // 2. 提取各推荐板块的 URL
-            val circleWorksUrl = mainDoc?.selectFirst("div[data-type=maker_works], div.recommend_list[data-href*='maker_works']")?.attr("data-href")
-            val sameVoiceWorksUrl = mainDoc?.selectFirst("div[data-type=same_voice_products], div.recommend_list[data-href*='same_voice_products']")?.attr("data-href")
-            val alsoBoughtUrlFromDoc = mainDoc?.selectFirst("div[data-type=viewsales2], div.recommend_list[data-href*='viewsales2']")?.attr("data-href")
-
-            // 3. 定义备选抓取逻辑
-            suspend fun fetchViewsales2Fallback(productId: String): List<DlsiteRecommendedWork> {
-                val id = productId.trim().uppercase()
-                if (id.isBlank()) return emptyList()
-                val candidates = listOf(
-                    "$DLSITE_DOMAIN${storeSegment()}/load/recommend/v2/=/type/viewsales2/product_id/$id.html",
-                    "$DLSITE_DOMAIN${storeSegment()}/load/recommend/v2/=/type/viewsales2/reject/RG68316/product_id/$id.html"
-                )
-                for (u in candidates) {
-                    val parsed = runCatching { runInterruptible { connect(u, locale = locale).get() } }.getOrNull()?.let { parseRecommendHtml(it) }
-                    if (!parsed.isNullOrEmpty()) return parsed
-                }
-                return emptyList()
-            }
-
-            // 4. 并行执行抓取任务
-            coroutineScope {
-                val circleDeferred = async {
-                    circleWorksUrl?.let { url ->
-                        runCatching { runInterruptible { connect(url, locale = locale).get() } }.getOrNull()?.let { parseRecommendHtml(it) }
-                    } ?: emptyList()
-                }
-                val sameVoiceDeferred = async {
-                    sameVoiceWorksUrl?.let { url ->
-                        runCatching { runInterruptible { connect(url, locale = locale).get() } }.getOrNull()?.let { parseRecommendHtml(it) }
-                    } ?: emptyList()
-                }
-                val alsoBoughtDeferred = async {
-                    if (!alsoBoughtUrlFromDoc.isNullOrBlank()) {
-                        runCatching { runInterruptible { connect(alsoBoughtUrlFromDoc, locale = locale).get() } }.getOrNull()?.let { parseRecommendHtml(it) } ?: emptyList()
-                    } else {
-                        fetchViewsales2Fallback(clean)
-                    }
-                }
-
-                DlsiteRecommendations(
-                    circleWorks = circleDeferred.await(),
-                    sameVoiceWorks = sameVoiceDeferred.await(),
-                    alsoBoughtWorks = alsoBoughtDeferred.await()
-                )
-            }
-        }
 
     private suspend fun fetchChobitEmbedUrl(workId: String): String {
         val clean = workId.trim().uppercase()
@@ -454,11 +393,23 @@ class DLSiteScraper @Inject constructor(
         val clean = workId.trim().uppercase()
         if (clean.isBlank()) return@withContext DlsiteWorkInitialDetail(workInfo = null)
         val page = fetchWorkPage(clean, locale = locale) ?: return@withContext DlsiteWorkInitialDetail(workInfo = null)
-        val workInfo = parseWorkInfo(clean, page, locale)
-        DlsiteWorkInitialDetail(
-            workInfo = workInfo,
-            trialTracks = parseTracksFromWorkDocument(clean, locale, page.doc, allowFallback = true)
-        )
+        coroutineScope {
+            val recommendations = async {
+                fetchDlsiteRecommendations(page.doc.location().toHttpUrl(), clean) { url ->
+                    runInterruptible {
+                        connect(url.toString(), locale)
+                            .header("Accept", "application/json")
+                            .ignoreContentType(true)
+                            .ignoreHttpErrors(false)
+                            .execute()
+                            .body()
+                    }
+                }
+            }
+            val workInfo = parseWorkInfo(clean, page, locale)
+            val trialTracks = parseTracksFromWorkDocument(clean, locale, page.doc, allowFallback = true)
+            DlsiteWorkInitialDetail(workInfo, trialTracks, recommendations.await())
+        }
     }
 
     private suspend fun parseWorkInfo(workId: String, page: WorkPage, locale: String?): DlsiteWorkInfo? {
@@ -466,8 +417,7 @@ class DLSiteScraper @Inject constructor(
         val album = parseDlsiteAlbum(workId, doc, locale, page.translation) ?: return null
         return DlsiteWorkInfo(
             album = withJapaneseCvFallback(workId, locale, album),
-            galleryUrls = runCatching { extractGalleryUrls(doc, doc.baseUri()) }.getOrDefault(emptyList()),
-            recommendations = runCatching { extractRecommendations(doc, doc.baseUri()) }.getOrDefault(DlsiteRecommendations())
+            galleryUrls = runCatching { extractGalleryUrls(doc, doc.baseUri()) }.getOrDefault(emptyList())
         )
     }
 
@@ -638,71 +588,5 @@ class DLSiteScraper @Inject constructor(
             }
         }
         return urls.toList()
-    }
-
-    private fun extractRecommendations(doc: Document, baseUrl: String): DlsiteRecommendations {
-        fun sanitizeTitle(s: String): String {
-            return s.trim().replace(Regex("\\s+"), " ")
-        }
-
-        fun normalizeWorkId(workId: String): String {
-            return workId.trim().uppercase()
-        }
-
-        fun parseWorks(container: Element?): List<DlsiteRecommendedWork> {
-            if (container == null) return emptyList()
-            val out = ArrayList<DlsiteRecommendedWork>()
-            val anchors = container.select("a.work_thumb, a[id^=_link_], a[href*=/product_id/]")
-            anchors.forEach { a ->
-                val href = a.attr("href").ifBlank { a.absUrl("href") }
-                val workNo = DlsiteWorkNo.extractWorkNo(href)
-                if (workNo.isBlank()) return@forEach
-                val img = a.selectFirst("img")
-                val title = sanitizeTitle(img?.attr("alt").orEmpty().ifBlank { a.attr("title") }.ifBlank { a.text() })
-                val cover = DlsiteRecommendHtmlParser.extractCoverUrl(a, baseUrl)
-                val ribbon = a.selectFirst(".recommend_ribbon .ribbon, .recommend_ribbon span, .ribbon")?.text()?.trim()?.ifBlank { null }
-                out.add(
-                    DlsiteRecommendedWork(
-                        rjCode = normalizeWorkId(workNo),
-                        title = if (title.isBlank()) normalizeWorkId(workNo) else title,
-                        coverUrl = cover,
-                        ribbon = ribbon
-                    )
-                )
-            }
-            return out.distinctBy { it.rjCode }
-        }
-
-        fun findSectionContainer(vararg labels: String): Element? {
-            val normalized = labels.map { it.trim() }.filter { it.isNotBlank() }
-            if (normalized.isEmpty()) return null
-            val candidates = normalized.flatMap { label ->
-                doc.select("*:matchesOwn(${Regex.escape(label)})").toList()
-            }
-            for (hit in candidates) {
-                var p: Element? = hit
-                repeat(7) {
-                    if (p == null) return@repeat
-                    val has = p!!.select("a.work_thumb, a[id^=_link_], a[href*=/product_id/]").isNotEmpty()
-                    if (has) return p
-                    p = p!!.parent()
-                }
-            }
-            return null
-        }
-
-        val circleContainer = findSectionContainer("サークル作品一覧", "社团作品一览", "社團作品一覽")
-        val sameVoiceContainer = findSectionContainer("同一声優作品", "同一声优作品", "同一聲優作品")
-        val alsoBoughtContainer = findSectionContainer(
-            "この作品を買った人はこんな作品も買っています",
-            "购买了此作品的人也购买了这些作品",
-            "購買了此作品的人也購買了這些作品"
-        )
-
-        return DlsiteRecommendations(
-            circleWorks = parseWorks(circleContainer),
-            sameVoiceWorks = parseWorks(sameVoiceContainer),
-            alsoBoughtWorks = parseWorks(alsoBoughtContainer)
-        )
     }
 }
