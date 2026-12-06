@@ -43,6 +43,7 @@ import java.io.InputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.zip.ZipException
 import java.util.concurrent.Executors
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
@@ -119,6 +120,14 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
         }
     }
 
+    private fun dlsiteDownloadCookie(): String {
+        val auth = DlsiteAuthStore(applicationContext)
+        return mergeDlsiteCookieHeaders(
+            buildDlsiteCookieHeader(auth.getDlsiteCookie()),
+            buildDlsiteCookieHeader(auth.getPlayCookie()),
+        )
+    }
+
     private suspend fun executeDownloadWork(): ListenableWorker.Result {
         val url = inputData.getString("url") ?: return ListenableWorker.Result.failure()
         val fileName = inputData.getString("fileName") ?: return ListenableWorker.Result.failure()
@@ -134,6 +143,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
             dlsitePlayImageHeight != null
 
         val nas = LibraryWorkspace.owns(Uri.parse(targetDir))
+        val nasArchive = nas && isDlsiteLosslessArchive(fileName)
         return try {
             val workId = id.toString()
             val appDb = AppDatabaseProvider.get(applicationContext)
@@ -163,7 +173,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
                 // An existing task can already have a published file when a previous import failed.
                 if (!file.exists() && currentItem.filePath.isNotBlank() && currentItem.total > 0 &&
                     currentItem.downloaded == currentItem.total &&
-                    !hasDlsitePlayImageTransform && !fileName.equals("dlsite_lossless_archive.zip", true) &&
+                    !hasDlsitePlayImageTransform && !nasArchive &&
                     storage.nasFileSize(currentItem.filePath) == currentItem.total
                 ) {
                     dao.updateRunningItemProgress(workId, DOWNLOAD_STATE_FINALIZING, currentItem.total, currentItem.total, 0, now0)
@@ -172,11 +182,12 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
                     return ListenableWorker.Result.success()
                 }
             }
+            if (isDlsiteLosslessArchive(fileName) && !file.isFile) DownloadArchiveFiles.clear(applicationContext, currentItem.id)
             val partialFile = dlsitePlayImagePartFile(file)
             val transferFile = if (hasDlsitePlayImageTransform) partialFile else file
             file.parentFile?.mkdirs()
             if (targetFolder != null && !targetFolder.exists()) targetFolder.mkdirs()
-            runCatching {
+            if (!nas) runCatching {
                 if (usesDocumentTree) {
                     storage.ensureFile(targetDir, ".nomedia", "application/octet-stream")
                 } else {
@@ -207,25 +218,14 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
             var existingBytes = if (transferFile.exists()) transferFile.length().coerceAtLeast(0L) else 0L
             val lowerUrl = nativeUrl.lowercase()
             val sessionCookieJar = SessionCookieJar()
-            if (lowerUrl.contains("play.dlsite.com")) {
-                val cookie = mergeDlsiteCookieHeaders(
-                    buildDlsiteCookieHeader(DlsiteAuthStore(applicationContext).getDlsiteCookie()),
-                    buildDlsiteCookieHeader(DlsiteAuthStore(applicationContext).getPlayCookie())
-                )
-                requestBuilder
-                    .addHeader("Referer", "https://play.dlsite.com/library")
-                    .addHeader("Accept-Language", NetworkHeaders.ACCEPT_LANGUAGE)
-                if (cookie.isNotBlank()) {
-                    requestBuilder.addHeader("Cookie", cookie)
-                    sessionCookieJar.seedFromHeader(cookie, url)
+            if (lowerUrl.contains("dlsite")) {
+                val cookie = dlsiteDownloadCookie()
+                val referer = if (lowerUrl.contains("play.dlsite.com")) {
+                    "https://play.dlsite.com/library"
+                } else {
+                    "https://play.dlsite.com/"
                 }
-            } else if (lowerUrl.contains("dlsite")) {
-                val cookie = mergeDlsiteCookieHeaders(
-                    buildDlsiteCookieHeader(DlsiteAuthStore(applicationContext).getDlsiteCookie()),
-                    buildDlsiteCookieHeader(DlsiteAuthStore(applicationContext).getPlayCookie())
-                )
-                requestBuilder
-                    .addHeader("Referer", "https://play.dlsite.com/")
+                requestBuilder.addHeader("Referer", referer)
                     .addHeader("Accept-Language", NetworkHeaders.ACCEPT_LANGUAGE)
                 if (cookie.isNotBlank()) {
                     requestBuilder.addHeader("Cookie", cookie)
@@ -383,12 +383,23 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
             }
             val finalTotal = if (total > 0) total else downloaded
             val staged = if (nas) sealNasStagingFile(file) else file
-            val publishedReference = if (usesDocumentTree) {
-                if (dao.updateRunningItemProgress(
-                        workId, WorkInfo.State.RUNNING.name, downloaded, finalTotal, 0L, System.currentTimeMillis()
-                    ) == 0) throw kotlinx.coroutines.CancellationException(appString(R.string.ui_download_paused_or_canceled))
+            if (usesDocumentTree && dao.updateRunningItemProgress(
+                    workId, WorkInfo.State.RUNNING.name, downloaded, finalTotal, 0L, System.currentTimeMillis(),
+                ) == 0
+            ) throw kotlinx.coroutines.CancellationException(appString(R.string.ui_download_paused_or_canceled))
+
+            val publishedReference = if (nasArchive) {
+                try {
+                    publishDlsiteLosslessArchive(applicationContext, currentItem.id, staged, targetDir, workId, storage)
+                } catch (invalidArchive: ZipException) {
+                    staged.delete()
+                    throw invalidArchive
+                }
+                staged.absolutePath
+            } else if (usesDocumentTree) {
                 val size = staged.length()
-                val reference = storage.ensureFile(targetDir, fileName, downloadMimeType(fileName))
+                val reference = if (nas) storage.nasChildReference(targetDir, fileName)
+                    else storage.ensureFile(targetDir, fileName, downloadMimeType(fileName))
                 val alreadyUploaded = nas && staged == file && storage.nasFileSize(reference) == size &&
                     storage.matchesNasDownload(reference, staged::inputStream)
                 if (!alreadyUploaded) publishDownloadFiles(targetDir, workId, { size }) { copy ->
@@ -403,7 +414,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
             } else {
                 file.absolutePath
             }
-            if (nas) {
+            if (nas && !nasArchive) {
                 if (storage.nasFileSize(publishedReference) != staged.length()) throw EOFException("Incomplete NAS upload")
             } else {
                 check(storage.exists(publishedReference)) { appString(R.string.ui_the_downloaded_file_was_moved_or_deleted) }
@@ -426,7 +437,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
                     if (updated > 0 && usesDocumentTree) dao.updateItemDestination(workId, publishedReference, targetDir, now)
                     updated > 0
                 }
-                if (published && usesDocumentTree && !fileName.equals("dlsite_lossless_archive.zip", true)) staged.delete()
+                if (published && usesDocumentTree && !isDlsiteLosslessArchive(fileName)) staged.delete()
                 dao.getTaskById(currentItem.taskId)?.let { enqueueDownloadFinalization(applicationContext, it) }
             }
             DownloadQueueCoordinator.requestSchedule(applicationContext)
@@ -446,8 +457,11 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
             if (nas && runAttemptCount < 3 && e.isTransientNasTransferFailure()) {
                 val dao = AppDatabaseProvider.get(applicationContext).downloadDao()
                 val item = dao.getItemByWorkId(id.toString()) ?: return ListenableWorker.Result.success()
-                val staged = downloadStagingFile(applicationContext, item)
-                val bytes = if (item.hasDlsitePlayImageTransform()) item.downloaded else staged.length()
+                val bytes = if (item.hasDlsitePlayImageTransform()) {
+                    item.downloaded
+                } else {
+                    downloadStagingFile(applicationContext, item).length()
+                }
                 if (dao.updateRunningItemProgress(item.workId, WorkInfo.State.ENQUEUED.name, bytes, item.total, 0L,
                         System.currentTimeMillis()) == 0) return ListenableWorker.Result.success()
                 return ListenableWorker.Result.retry()

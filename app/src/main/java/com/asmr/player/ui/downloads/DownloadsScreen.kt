@@ -4,6 +4,11 @@ import com.asmr.player.i18n.appString
 import com.asmr.player.R
 import com.asmr.player.data.remote.download.NasUploadProgress
 import com.asmr.player.data.remote.download.NasUploadTracker
+import com.asmr.player.data.remote.download.DownloadArchiveFiles
+import com.asmr.player.data.remote.download.DownloadArchiveSnapshot
+import com.asmr.player.data.remote.download.isDlsiteLosslessArchive
+import com.asmr.player.nas.LibraryWorkspace
+import android.net.Uri
 
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
@@ -107,6 +112,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -142,6 +148,7 @@ import java.io.File
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
 private val DownloadsPageHorizontalPadding = 8.dp
@@ -294,12 +301,14 @@ fun DownloadsScreen(
                                         task = task,
                                         uploads = uploads,
                                         expanded = true,
+                                        isActive = isActive,
                                         showHeader = false,
                                         onToggleExpanded = {},
                                         onPauseItem = viewModel::pauseItem,
                                         onResumeItem = viewModel::resumeItem,
                                         onRetryItem = viewModel::retryItem,
                                         onDeleteItem = { pendingDelete = PendingDeleteAction.Item(workId = it) },
+                                        onDeleteTask = { pendingDelete = PendingDeleteAction.Task(task.taskId) },
                                     )
                                     Spacer(Modifier.height(LocalBottomOverlayPadding.current + 16.dp))
                                 }
@@ -394,6 +403,7 @@ fun DownloadsScreen(
                                         uploads = uploads,
                                         selected = tabletLayout.twoPane && task.taskId == selectedTask?.taskId,
                                         expanded = expanded,
+                                        isActive = isActive,
                                         onToggleExpanded = {
                                             if (tabletLayout.twoPane) {
                                                 selectedTaskId = task.taskId
@@ -407,7 +417,8 @@ fun DownloadsScreen(
                                         onPauseItem = { viewModel.pauseItem(it) },
                                         onResumeItem = { viewModel.resumeItem(it) },
                                         onRetryItem = { viewModel.retryItem(it) },
-                                        onDeleteItem = { pendingDelete = PendingDeleteAction.Item(workId = it) }
+                                        onDeleteItem = { pendingDelete = PendingDeleteAction.Item(workId = it) },
+                                        onDeleteTask = { pendingDelete = PendingDeleteAction.Task(task.taskId) },
                                     )
                                 }
                             }
@@ -1535,21 +1546,85 @@ private fun DownloadTaskCard(
     task: DownloadTaskUi,
     uploads: Map<String, NasUploadProgress>,
     expanded: Boolean,
+    isActive: Boolean,
     showHeader: Boolean = true,
     selected: Boolean = false,
     onToggleExpanded: () -> Unit,
     onPauseItem: (String) -> Unit,
     onResumeItem: (String) -> Unit,
     onRetryItem: (String) -> Unit,
-    onDeleteItem: (String) -> Unit
+    onDeleteItem: (String) -> Unit,
+    onDeleteTask: () -> Unit,
 ) {
     val folderExpanded = remember(task.taskId) { mutableStateListOf<String>() }
-    val treeEntries = remember(task.items, folderExpanded.toList(), expanded) {
-        if (expanded) flattenDownloadTreeForUi(task.items, folderExpanded.toSet()) else emptyList()
+    val context = LocalContext.current
+    val archive = remember(task.items) {
+        task.items.firstOrNull { it.itemId > 0L && isDlsiteLosslessArchive(it.fileName) }
+    }
+    val observeArchive = isActive && expanded
+    val archiveFiles by produceState<DownloadArchiveSnapshot?>(null, archive?.itemId, archive?.state, observeArchive) {
+        if (!observeArchive || archive == null) {
+            value = null
+            return@produceState
+        }
+        var restored: DownloadArchiveSnapshot? = null
+        var lookedUp = false
+        DownloadArchiveFiles.observe(context, archive.itemId).collect { snapshot ->
+            if (snapshot == null && archive.state == DownloadItemState.SUCCEEDED && !lookedUp) {
+                restored = completedArchiveFiles(context, task.rootDir)
+                lookedUp = true
+            }
+            value = snapshot ?: restored
+        }
+    }
+    val archiveEntries = archiveFiles?.entries
+    val files = remember(task.items, archiveEntries) {
+        if (archive == null) {
+            task.items
+        } else if (archiveEntries.isNullOrEmpty()) {
+            if (archive.state == DownloadItemState.SUCCEEDED) task.items.filterNot { it.itemId == archive.itemId }
+            else task.items
+        } else {
+            val otherFiles = task.items.filter { it.itemId != archive.itemId }
+            val otherPaths = otherFiles.mapTo(mutableSetOf()) { it.relativePath }
+            otherFiles + archiveEntries.mapIndexedNotNull { index, entry ->
+                val size = entry.size ?: return@mapIndexedNotNull null
+                if (entry.relativePath in otherPaths) return@mapIndexedNotNull null
+                archive.copy(
+                    relativePath = entry.relativePath,
+                    fileName = entry.relativePath.substringAfterLast('/'),
+                    state = DownloadItemState.ENQUEUED,
+                    downloaded = 0L,
+                    total = size,
+                    speed = 0L,
+                    archiveIndex = index,
+                )
+            }
+        }
+    }
+    val archiveFolders = remember(archiveEntries) {
+        archiveEntries.orEmpty().filter { it.size == null }.map { it.relativePath }
+    }
+    val treeEntries = remember(files, archiveFolders, folderExpanded.toList(), expanded) {
+        if (expanded) flattenDownloadTreeForUi(files, folderExpanded.toSet(), archiveFolders) else emptyList()
     }
     val hasUnknownTotalRunningItem = remember(task.items) {
         task.items.any { it.state == DownloadItemState.RUNNING && it.total <= 0 }
     }
+    val archiveActions: (@Composable () -> Unit)? = if (expanded && archive != null &&
+        (!archiveEntries.isNullOrEmpty() || archive.state == DownloadItemState.SUCCEEDED)
+    ) {
+        {
+            DownloadFileActions(
+                state = archive.state,
+                onPause = { onPauseItem(archive.workId) },
+                onResume = { onResumeItem(archive.workId) },
+                onRetry = { onRetryItem(archive.workId) },
+                onDelete = onDeleteTask,
+                archive = true,
+            )
+        }
+    } else null
     val colors = AsmrTheme.colorScheme
     val taskUploads = if (uploads.isEmpty()) emptyMap() else {
         val activeIds = remember(task.items) {
@@ -1589,7 +1664,17 @@ private fun DownloadTaskCard(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (!showHeader) Text(task.subtitle.ifBlank { task.title }, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+            if (!showHeader) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        task.subtitle.ifBlank { task.title },
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.textPrimary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    archiveActions?.invoke()
+                }
+            }
             if (showHeader) TaskGroupHeader(
                 expanded = expanded,
                 title = task.title,
@@ -1601,7 +1686,8 @@ private fun DownloadTaskCard(
                 progress = uploadFraction ?: task.progressFraction,
                 progressIndeterminate = uploadFraction == null && task.progressFraction == null && hasUnknownTotalRunningItem,
                 reserveProgressSpace = true,
-                onToggleExpanded = onToggleExpanded
+                onToggleExpanded = onToggleExpanded,
+                actions = archiveActions,
             )
 
             if (expanded) {
@@ -1629,10 +1715,26 @@ private fun DownloadTaskCard(
                             }
 
                             is DownloadTreeUiEntry.File -> {
+                                val snapshot = archiveFiles
+                                val archiveIndex = entry.item.archiveIndex
+                                val item = if (archiveIndex != null && archive != null && snapshot != null) {
+                                    archiveFileState(entry.item, archive.state, snapshot)
+                                } else {
+                                    entry.item
+                                }
+                                val extracted = archiveIndex != null
+                                val nas = LibraryWorkspace.owns(Uri.parse(item.targetDir))
+                                val upload = if (extracted) {
+                                    if (nas && item.state == DownloadItemState.RUNNING) {
+                                        NasUploadProgress(item.downloaded, item.total, item.speed)
+                                    } else null
+                                } else taskUploads[item.workId]
                                 DownloadFileRow(
-                                    item = entry.item,
-                                    upload = taskUploads[entry.item.workId],
-                                    waitingForAlbum = !finalizing && com.asmr.player.nas.LibraryWorkspace.nas,
+                                    item = item,
+                                    upload = upload,
+                                    waitingForAlbum = !finalizing && nas,
+                                    extracting = extracted && !nas && item.state == DownloadItemState.RUNNING,
+                                    showActions = !extracted,
                                     depth = entry.depth,
                                     onPause = { onPauseItem(entry.item.workId) },
                                     onResume = { onResumeItem(entry.item.workId) },
@@ -1676,48 +1778,44 @@ private sealed class DownloadTreeUiEntry {
 
 private fun flattenDownloadTreeForUi(
     items: List<DownloadItemUi>,
-    expanded: Set<String>
+    expanded: Set<String>,
+    explicitFolders: List<String>,
 ): List<DownloadTreeUiEntry> {
     data class Node(
         val name: String,
         val path: String,
         val children: MutableMap<String, Node> = linkedMapOf(),
-        var item: DownloadItemUi? = null
+        var item: DownloadItemUi? = null,
+        var directory: Boolean = false,
     )
 
     val root = Node(name = "", path = "")
-    items.forEach { item ->
-        val rel = item.relativePath.replace('\\', '/').trim().trimStart('/')
-        val segments = rel.split('/').filter { it.isNotBlank() }
-        if (segments.isEmpty()) return@forEach
-        var current = root
-        segments.forEachIndexed { index, segment ->
-            val isLeaf = index == segments.lastIndex
-            val nextPath = if (current.path.isBlank()) segment else "${current.path}/$segment"
-            val child = current.children.getOrPut(segment) { Node(name = segment, path = nextPath) }
-            if (isLeaf) child.item = item
-            current = child
+    fun node(path: String): Node? {
+        val segments = path.replace('\\', '/').trim().split('/').filter { it.isNotBlank() }
+        if (segments.isEmpty()) return null
+        return segments.fold(root) { parent, segment ->
+            val nextPath = if (parent.path.isEmpty()) segment else "${parent.path}/$segment"
+            parent.children.getOrPut(segment) { Node(name = segment, path = nextPath) }
         }
     }
-
-    fun nodeKey(node: Node): String = node.name.lowercase()
+    items.forEach { item -> node(item.relativePath)?.item = item }
+    explicitFolders.forEach { path -> node(path)?.directory = true }
 
     val out = mutableListOf<DownloadTreeUiEntry>()
     fun walk(node: Node, depth: Int) {
-        val folders = node.children.values.filter { it.children.isNotEmpty() }.sortedBy(::nodeKey)
-        val files = node.children.values.filter { it.children.isEmpty() && it.item != null }.sortedBy(::nodeKey)
-
-        folders.forEach { folder ->
-            out.add(DownloadTreeUiEntry.Folder(path = folder.path, title = folder.name, depth = depth))
-            if (expanded.contains(folder.path)) walk(folder, depth + 1)
+        val children = node.children.values.sortedBy { it.name.lowercase() }
+        children.forEach { child ->
+            if (child.directory || child.children.isNotEmpty()) {
+                out.add(DownloadTreeUiEntry.Folder(path = child.path, title = child.name, depth = depth))
+                if (expanded.contains(child.path)) walk(child, depth + 1)
+            }
         }
-
-        files.forEach { file ->
-            val item = file.item ?: return@forEach
-            out.add(DownloadTreeUiEntry.File(path = file.path, title = file.name, depth = depth, item = item))
+        children.forEach { child ->
+            if (child.directory || child.children.isNotEmpty()) return@forEach
+            val item = child.item ?: return@forEach
+            out.add(DownloadTreeUiEntry.File(path = child.path, title = child.name, depth = depth, item = item))
         }
     }
-
     walk(root, 0)
     return out
 }
@@ -1777,6 +1875,8 @@ private fun DownloadFileRow(
     item: DownloadItemUi,
     upload: NasUploadProgress?,
     waitingForAlbum: Boolean,
+    extracting: Boolean,
+    showActions: Boolean,
     depth: Int,
     onPause: () -> Unit,
     onResume: () -> Unit,
@@ -1841,6 +1941,7 @@ private fun DownloadFileRow(
                         Text(
                             text = when {
                                 upload != null -> nasUploadStatus(upload.fraction, upload.sent == upload.total)
+                                extracting -> appString(R.string.ui_extracting_archive)
                                 waitingForAlbum && item.state == DownloadItemState.FINALIZING -> appString(R.string.ui_uploaded_to_nas)
                                 else -> downloadItemStateLabel(item.state)
                             },
@@ -1912,65 +2013,78 @@ private fun DownloadFileRow(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                when (item.state) {
-                    DownloadItemState.RUNNING, DownloadItemState.ENQUEUED -> {
-                        IconButton(
-                            onClick = onPause,
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.Pause,
-                                contentDescription = null,
-                                tint = colors.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
+            if (showActions) DownloadFileActions(item.state, onPause, onResume, onRetry, onDelete)
+        }
+    }
+}
 
-                    DownloadItemState.PAUSED, DownloadItemState.CANCELLED -> {
-                        IconButton(
-                            onClick = onResume,
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.PlayArrow,
-                                contentDescription = null,
-                                tint = colors.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-
-                    DownloadItemState.FAILED -> {
-                        IconButton(
-                            onClick = onRetry,
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.Refresh,
-                                contentDescription = null,
-                                tint = colors.danger,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-
-                    else -> Unit
-                }
-
+@Composable
+private fun DownloadFileActions(
+    state: DownloadItemState,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onRetry: () -> Unit,
+    onDelete: () -> Unit,
+    archive: Boolean = false,
+) {
+    val colors = AsmrTheme.colorScheme
+    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        when (state) {
+            DownloadItemState.RUNNING, DownloadItemState.ENQUEUED -> {
                 IconButton(
-                    onClick = onDelete,
+                    onClick = onPause,
                     modifier = Modifier.size(32.dp)
                 ) {
                     Icon(
-                        Icons.Rounded.Delete,
-                        contentDescription = null,
-                        tint = colors.textSecondary,
+                        Icons.Rounded.Pause,
+                        contentDescription = if (archive) appString(R.string.ui_pause_download_task) else null,
+                        tint = colors.primary,
                         modifier = Modifier.size(16.dp)
                     )
                 }
             }
+
+            DownloadItemState.PAUSED, DownloadItemState.CANCELLED -> {
+                IconButton(
+                    onClick = onResume,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.PlayArrow,
+                        contentDescription = if (archive) appString(R.string.ui_continue_downloading_task) else null,
+                        tint = colors.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            DownloadItemState.FAILED -> {
+                IconButton(
+                    onClick = onRetry,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.Refresh,
+                        contentDescription = if (archive) appString(R.string.ui_retry_failed_items) else null,
+                        tint = colors.danger,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            else -> Unit
+        }
+
+        IconButton(
+            onClick = onDelete,
+            modifier = Modifier.size(32.dp)
+        ) {
+            Icon(
+                Icons.Rounded.Delete,
+                contentDescription = if (archive) appString(R.string.ui_delete_download_task) else null,
+                tint = colors.textSecondary,
+                modifier = Modifier.size(16.dp)
+            )
         }
     }
 }

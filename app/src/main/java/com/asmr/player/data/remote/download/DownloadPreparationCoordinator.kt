@@ -10,6 +10,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
@@ -35,7 +37,7 @@ class DownloadPreparationCoordinator internal constructor(
         preflight: JapaneseAsmrDownloadPreflight,
         downloadManager: DownloadManager,
         messageManager: MessageManager,
-    ) : this(preflight, messageManager, downloadManager::enqueueBatch,
+    ) : this(preflight, messageManager, downloadManager::enqueuePreparedBatch,
         CoroutineScope(SupervisorJob() + Dispatchers.IO), Dispatchers.Main.immediate)
 
     private val preparing = AtomicBoolean(false)
@@ -44,18 +46,22 @@ class DownloadPreparationCoordinator internal constructor(
     private var pendingConfirmation: CompletableDeferred<Boolean>? = null
 
     fun enqueue(request: DownloadBatchRequest, onFinished: (Boolean) -> Unit = {}) {
-        scope.launch {
-            val needsCheck = request.items.any { ChapterMediaReference.parse(it.url)?.isHls == true }
-            if (needsCheck && !preparing.compareAndSet(false, true)) {
-                withContext(confirmationDispatcher) { onFinished(false) }
-                return@launch
-            }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             var accepted = false
             try {
-                if (needsCheck) messageManager.showInfo(appString(R.string.ui_checking_source_files))
-                val prepared = if (needsCheck) preflight.prepare(request, ::awaitConfirmation) else request
-                if (prepared == null) return@launch
-                when (val result = enqueueBatch(prepared)) {
+                val result = DownloadBatchOperations.prepare(request.logicalTaskKey) {
+                    yield()
+                    val needsCheck = request.items.any { ChapterMediaReference.parse(it.url)?.isHls == true }
+                    if (needsCheck && !preparing.compareAndSet(false, true)) return@prepare null
+                    try {
+                        if (needsCheck) messageManager.showInfo(appString(R.string.ui_checking_source_files))
+                        val prepared = if (needsCheck) preflight.prepare(request, ::awaitConfirmation) else request
+                        prepared?.let { enqueueBatch(it) }
+                    } finally {
+                        if (needsCheck) preparing.set(false)
+                    }
+                } ?: return@launch
+                when (result) {
                     is EnqueueDownloadBatchResult.Accepted -> {
                         accepted = true
                         messageManager.showInfo(appString(R.string.ui_joining_download_queue_item, result.itemCount))
@@ -74,7 +80,6 @@ class DownloadPreparationCoordinator internal constructor(
                 Log.e("JPDownload", "download preparation failed", error)
                 messageManager.showError(appString(R.string.ui_unable_to_create_download_try_again))
             } finally {
-                if (needsCheck) preparing.set(false)
                 withContext(NonCancellable + confirmationDispatcher) { onFinished(accepted) }
             }
         }

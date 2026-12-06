@@ -25,11 +25,16 @@ import com.asmr.player.util.isScannableLocalDirectoryName
 import com.asmr.player.util.isScannableLocalStorageEntry
 import com.asmr.player.work.AlbumCoverThumbWorker
 import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 
-internal fun parseDownloadedSubtitles(
+internal suspend fun parseDownloadedSubtitles(
     entries: List<DownloadStorageEntry>,
+    parallelism: Int = 1,
     readBytes: (DownloadStorageEntry) -> ByteArray,
-): Map<String, List<SubtitleEntry>> {
+): Map<String, List<SubtitleEntry>> = coroutineScope {
     val subtitleCandidates = entries.asSequence()
         .filter { entry ->
             !entry.isDirectory && SubtitleMatchSupport.SubtitleExtensions.contains(
@@ -43,7 +48,8 @@ internal fun parseDownloadedSubtitles(
         }
         .toList()
     val candidates = subtitleCandidates.map { it.first }
-    return entries.asSequence()
+    val subtitlesByReference = subtitleCandidates.associate { (candidate, entry) -> candidate.sourceRef to entry }
+    val matches = entries.asSequence()
         .filter { entry ->
             !entry.isDirectory && SubtitleMatchSupport.AudioExtensions.contains(
                 entry.displayName.substringAfterLast('.', "").lowercase(),
@@ -54,18 +60,47 @@ internal fun parseDownloadedSubtitles(
                 audio.relativePath.substringBeforeLast('.'),
                 candidates,
             )
-            val subtitle = matched?.let { hit ->
-                subtitleCandidates.firstOrNull { it.first.sourceRef == hit.sourceRef }?.second
-            }
-            audio.reference to subtitle?.let { entry ->
-                runCatching {
-                    SubtitleParser.parseBytes(
-                        entry.displayName.substringAfterLast('.', ""),
-                        readBytes(entry),
-                    )
-                }.getOrDefault(emptyList())
-            }.orEmpty()
+            audio.reference to matched?.sourceRef
         }
+    val parsed = mutableMapOf<String, List<SubtitleEntry>>()
+    for (batch in matches.values.filterNotNull().distinct().chunked(parallelism)) {
+        val results = batch.map { reference ->
+            async {
+                val entry = subtitlesByReference.getValue(reference)
+                val subtitles = try {
+                    SubtitleParser.parseBytes(entry.displayName.substringAfterLast('.', ""), readBytes(entry))
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                reference to subtitles
+            }
+        }.awaitAll()
+        parsed.putAll(results)
+    }
+    matches.mapValues { (_, reference) -> parsed[reference].orEmpty() }
+}
+
+internal data class DownloadedCoverRefresh(
+    val albumId: Long,
+    val root: String,
+    val firstAudio: String?,
+    val directoryCover: String,
+) {
+    fun enqueue(context: Context) {
+        val request = libraryWorkRequest<AlbumCoverThumbWorker>()
+            .setInputData(workDataOf(
+                AlbumCoverThumbWorker.KEY_ALBUM_ID to albumId,
+                AlbumCoverThumbWorker.KEY_DOWNLOAD_ROOT to root,
+                AlbumCoverThumbWorker.KEY_FIRST_AUDIO to firstAudio,
+                AlbumCoverThumbWorker.KEY_DIRECTORY_COVER to directoryCover,
+            ))
+            .addTag("album_cover_thumb")
+            .build()
+        WorkManager.getInstance(context)
+            .enqueueUniqueWork(LibraryWorkspace.name("album_cover_thumb_$albumId"), ExistingWorkPolicy.REPLACE, request)
+    }
 }
 
 internal suspend fun upsertDownloadedAlbumToLibrary(
@@ -84,9 +119,10 @@ internal suspend fun upsertDownloadedAlbumToLibrary(
     albumWorkId: String = "",
     albumRjCode: String = "",
     documentEntries: List<DownloadStorageEntry>? = null,
-) {
+    documentSubtitles: Map<String, List<SubtitleEntry>>? = null,
+): DownloadedCoverRefresh? {
     if (rootDir.startsWith("content://")) {
-        upsertDownloadedDocumentAlbumToLibrary(
+        return upsertDownloadedDocumentAlbumToLibrary(
             db = db,
             appContext = appContext,
             rootDir = rootDir,
@@ -96,17 +132,17 @@ internal suspend fun upsertDownloadedAlbumToLibrary(
             albumCircle = albumCircle,
             albumCv = albumCv,
             albumTagsCsv = albumTagsCsv,
-                albumTagDetailsJson = albumTagDetailsJson,
+            albumTagDetailsJson = albumTagDetailsJson,
             albumCoverUrl = albumCoverUrl,
             albumDescription = albumDescription,
             albumWorkId = albumWorkId,
             albumRjCode = albumRjCode,
             documentEntries = documentEntries,
+            documentSubtitles = documentSubtitles,
         )
-        return
     }
     val dir = File(rootDir)
-    if (!dir.exists() || !dir.isDirectory) return
+    if (!dir.exists() || !dir.isDirectory) return null
 
     val titleTrimmed = taskTitle.trim()
     val subtitleTrimmed = taskSubtitle.trim()
@@ -160,7 +196,7 @@ internal suspend fun upsertDownloadedAlbumToLibrary(
     )
 
     val albumId = albumDao.upsertImportedAlbum(entity)
-    if (albumId <= 0L) return
+    if (albumId <= 0L) return null
 
     val fts = AlbumFtsEntity(
         albumId = albumId,
@@ -262,6 +298,7 @@ internal suspend fun upsertDownloadedAlbumToLibrary(
     replaceMatchedOnlineTracksWithLocalTracks(db, albumId, prefix)
     mergeService.deduplicateTracks(albumId)
     db.localTreeCacheDao().deleteByAlbum(albumId)
+    return null
 }
 
 private suspend fun upsertDownloadedDocumentAlbumToLibrary(
@@ -280,12 +317,14 @@ private suspend fun upsertDownloadedDocumentAlbumToLibrary(
     albumWorkId: String,
     albumRjCode: String,
     documentEntries: List<DownloadStorageEntry>?,
-) {
+    documentSubtitles: Map<String, List<SubtitleEntry>>?,
+): DownloadedCoverRefresh? {
+    val nas = LibraryWorkspace.owns(android.net.Uri.parse(rootDir))
     val storage = DownloadStorageGateway(appContext)
     val entries = (documentEntries ?: storage.walk(rootDir)).filter { entry ->
         isScannableLocalStorageEntry(entry.relativePath, entry.isDirectory)
     }
-    if (entries.isEmpty()) return
+    if (entries.isEmpty()) return null
 
     val titleTrimmed = taskTitle.trim()
     val subtitleTrimmed = taskSubtitle.trim()
@@ -313,7 +352,7 @@ private suspend fun upsertDownloadedDocumentAlbumToLibrary(
         !entry.isDirectory && entry.displayName.substringAfterLast('.', "").lowercase() in
             setOf("mp3", "flac", "wav", "m4a", "ogg", "aac", "opus")
     }
-    val subtitlesByAudioReference = parseDownloadedSubtitles(entries) { subtitle ->
+    val subtitlesByAudioReference = documentSubtitles ?: parseDownloadedSubtitles(entries) { subtitle ->
         storage.openInput(subtitle.reference).use { input -> input.readBytes() }
     }
     val base = existing ?: AlbumEntity(title = "", path = rootDir)
@@ -336,15 +375,17 @@ private suspend fun upsertDownloadedDocumentAlbumToLibrary(
         audioTotalSizeBytes = audioEntries.sumOf { it.sizeBytes },
     )
     val albumId = albumDao.upsertImportedAlbum(entity)
-    if (albumId <= 0L) return
+    if (albumId <= 0L) return null
 
-    refreshScannedAlbumCover(
-        context = appContext,
-        albumDao = albumDao,
-        albumId = albumId,
-        firstAudioPath = audioEntries.firstOrNull()?.reference,
-        directoryCoverPath = cover?.reference.orEmpty(),
-    )
+    if (!nas) {
+        refreshScannedAlbumCover(
+            context = appContext,
+            albumDao = albumDao,
+            albumId = albumId,
+            firstAudioPath = audioEntries.firstOrNull()?.reference,
+            directoryCoverPath = cover?.reference.orEmpty(),
+        )
+    }
     val existingTracks = trackDao.getTracksForAlbumOnce(albumId)
     val audioIdentities = audioEntries.map { storage.stableIdentity(it.reference) }.toSet()
     val existingIdentities = existingTracks.associateBy { storage.stableIdentity(it.path) }
@@ -406,15 +447,15 @@ private suspend fun upsertDownloadedDocumentAlbumToLibrary(
             )
         )
     )
-    if (LibraryWorkspace.owns(android.net.Uri.parse(rootDir))) {
+    if (nas) {
         trackDao.applyCachedDurations(albumId, "content://${LibraryWorkspace.authority}/*")
         albumDao.refreshTotalDuration(albumId)
         db.localTreeCacheDao().storeWebDavFiles(albumId, rootDir, entries.filterNot { it.isDirectory }.map {
             WebDavFile(it.relativePath, it.reference, it.sizeBytes)
         })
-    } else {
-        db.localTreeCacheDao().deleteByAlbum(albumId)
+        return DownloadedCoverRefresh(albumId, rootDir, audioEntries.firstOrNull()?.reference, cover?.reference.orEmpty())
     }
+    db.localTreeCacheDao().deleteByAlbum(albumId)
     WorkManager.getInstance(appContext)
         .enqueueUniqueWork(
             LibraryWorkspace.name("album_cover_thumb_$albumId"),
@@ -424,6 +465,7 @@ private suspend fun upsertDownloadedDocumentAlbumToLibrary(
                 .addTag("album_cover_thumb")
                 .build(),
         )
+    return null
 }
 
 private fun SubtitleEntry.toEntity(trackId: Long): SubtitleEntity = SubtitleEntity(

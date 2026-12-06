@@ -3,6 +3,10 @@ package com.asmr.player.nas
 import android.util.Xml
 import com.asmr.player.data.remote.useDownloadResponse
 import java.io.InputStream
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import okio.HashingSink
 import okio.blackholeSink
 import okio.buffer
@@ -115,37 +119,128 @@ internal class WebDavClient(val location: WebDavLocation, password: String) {
 
     fun list(path: String): List<DavEntry> = properties(path, true).filter { it.path != path }
 
+    suspend fun downloadTree(root: String): List<DavEntry> = coroutineScope {
+        val requests = Semaphore(4)
+        suspend fun visit(path: String): List<DavEntry> = coroutineScope {
+            val entries = requests.withPermit { downloadProperties(path, children = true) }
+                .filter { it.path != path }
+            val directories = entries.filter(DavEntry::directory).associate { it.path to async { visit(it.path) } }
+            buildList {
+                for (entry in entries) {
+                    add(entry)
+                    directories[entry.path]?.let { addAll(it.await()) }
+                }
+            }
+        }
+        visit(root)
+    }
+
+
+    suspend fun downloadDirectoryExists(path: String): Boolean = try {
+        check(downloadProperties(path, children = false, directory = true).single { it.path == path }.directory)
+        true
+    } catch (missing: WebDavHttpException) {
+        if (missing.status != 404) throw missing
+        false
+    }
+
+    suspend fun createDownloadDirectory(path: String): Boolean {
+        val create = request(location.url(path)).method("MKCOL", null).build()
+        return http.newCall(create).useDownloadResponse { response ->
+            if (response.isSuccessful) return@useDownloadResponse true
+            if (response.code != 405) throw WebDavHttpException(response.code)
+            // Another client may have created the directory after the lookup.
+            check(downloadProperties(path, children = false, directory = true).single { it.path == path }.directory)
+            false
+        }
+    }
+
+    suspend fun deleteDownloadDirectory(path: String) {
+        require(path.startsWith("${LibraryWorkspace.DOWNLOADS}/"))
+        val url = location.url(path).newBuilder().addPathSegment("").build()
+        http.newCall(request(url).delete().build()).useDownloadResponse { response ->
+            if (response.code != 404 && (!response.isSuccessful || response.code == 207)) {
+                throw WebDavHttpException(response.code)
+            }
+        }
+    }
+
+
+    suspend fun downloadFiles(path: String, names: Set<String>): List<DavEntry>? = try {
+        downloadProperties(path, children = true, names = names).filter { it.path != path && !it.directory }
+    } catch (missing: WebDavHttpException) {
+        if (missing.status != 404) throw missing
+        null
+    }
+
+    suspend fun downloadFile(path: String): DavEntry? = try {
+        downloadProperties(path, children = false).single { it.path == path }.takeUnless { it.directory }
+    } catch (missing: WebDavHttpException) {
+        if (missing.status != 404) throw missing
+        null
+    }
+
+    private suspend fun downloadProperties(
+        path: String,
+        children: Boolean,
+        directory: Boolean = children,
+        names: Set<String>? = null,
+    ): List<DavEntry> {
+        val (propfind, collectionUrl) = propertiesRequest(path, children, directory)
+        val initial = http.newCall(propfind).useDownloadResponse { response ->
+            if (redirectsToCollection(response, propfind.url, collectionUrl)) null
+            else readProperties(response, collectionUrl, path, children, names)
+        }
+        return initial ?: http.newCall(propfind.newBuilder().url(collectionUrl).build()).useDownloadResponse {
+            readProperties(it, collectionUrl, path, children, names)
+        }
+    }
+
     private fun properties(path: String, children: Boolean): List<DavEntry> {
-        val url = location.url(path)
-        val collectionUrl = if (url.encodedPath.endsWith('/')) url else url.newBuilder().addPathSegment("").build()
-        val queryUrl = if (children) collectionUrl else url
-        val propfind = request(queryUrl).header("Depth", if (children) "1" else "0")
-            .method("PROPFIND", propertyRequest).build()
+        val (propfind, collectionUrl) = propertiesRequest(path, children)
         val initial = http.newCall(propfind).execute()
-        val redirect = initial.header("Location")?.let(queryUrl::resolve)
-        val result = if (initial.isRedirect && redirect == collectionUrl && queryUrl != collectionUrl) {
+        val result = if (redirectsToCollection(initial, propfind.url, collectionUrl)) {
             initial.close()
             execute(propfind.newBuilder().url(collectionUrl).build())
         } else initial
-        return result.use { response ->
-            if (response.code != 207) throw WebDavHttpException(response.code)
-            val parser = Xml.newPullParser().apply {
-                setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
-                setInput(checkNotNull(response.body).byteStream(), null)
-            }
-            val entries = mutableListOf<DavEntry>()
-            if (parser.nextTag() != XmlPullParser.START_TAG || parser.name != "multistatus" || parser.namespace != DAV) {
-                throw IOException("Invalid WebDAV multistatus")
-            }
-            while (parser.nextTag() == XmlPullParser.START_TAG) {
-                if (parser.name == "response" && parser.namespace == DAV) {
-                    val entry = readResponse(parser, collectionUrl, path)
-                    if (entry != null) entries += entry
-                } else parser.skipElement()
-            }
-            if (entries.none { it.path == path && (!children || it.directory) }) throw IOException("Incomplete WebDAV listing")
-            entries.distinctBy { it.path }
+        return result.use { readProperties(it, collectionUrl, path, children) }
+    }
+
+    private fun propertiesRequest(path: String, children: Boolean, directory: Boolean = children): Pair<Request, HttpUrl> {
+        val url = location.url(path)
+        val collectionUrl = if (url.encodedPath.endsWith('/')) url else url.newBuilder().addPathSegment("").build()
+        val queryUrl = if (directory) collectionUrl else url
+        return request(queryUrl).header("Depth", if (children) "1" else "0")
+            .method("PROPFIND", propertyRequest).build() to collectionUrl
+    }
+
+    private fun redirectsToCollection(response: Response, url: HttpUrl, collection: HttpUrl): Boolean =
+        response.isRedirect && url != collection && response.header("Location")?.let(url::resolve) == collection
+
+    private fun readProperties(
+        response: Response,
+        collectionUrl: HttpUrl,
+        path: String,
+        children: Boolean,
+        names: Set<String>? = null,
+    ): List<DavEntry> {
+        if (response.code != 207) throw WebDavHttpException(response.code)
+        val parser = Xml.newPullParser().apply {
+            setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
+            setInput(checkNotNull(response.body).byteStream(), null)
         }
+        val entries = mutableListOf<DavEntry>()
+        if (parser.nextTag() != XmlPullParser.START_TAG || parser.name != "multistatus" || parser.namespace != DAV) {
+            throw IOException("Invalid WebDAV multistatus")
+        }
+        while (parser.nextTag() == XmlPullParser.START_TAG) {
+            if (parser.name == "response" && parser.namespace == DAV) {
+                val entry = readResponse(parser, collectionUrl, path)
+                if (entry != null && (entry.path == path || names == null || entry.name in names)) entries += entry
+            } else parser.skipElement()
+        }
+        if (entries.none { it.path == path && (!children || it.directory) }) throw IOException("Incomplete WebDAV listing")
+        return entries.distinctBy { it.path }
     }
 
     private fun readResponse(parser: XmlPullParser, base: HttpUrl, parent: String): DavEntry? {

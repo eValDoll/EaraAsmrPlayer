@@ -71,6 +71,7 @@ import com.asmr.player.data.remote.dlsite.parseDlsitePlayImageSeed
 import com.asmr.player.data.remote.dlsite.resolveCloudSyncRjCode
 import com.asmr.player.data.remote.dlsite.resolveSelectedDlsiteCloudSync
 import com.asmr.player.data.remote.download.DownloadPreparationCoordinator
+import com.asmr.player.data.remote.download.DLSITE_LOSSLESS_ARCHIVE_FILE_NAME
 import com.asmr.player.data.remote.download.DownloadBatchRequest
 import com.asmr.player.data.remote.download.RelativeDownloadItem
 import com.asmr.player.data.remote.scraper.DLSiteScraper
@@ -2164,7 +2165,7 @@ class AlbumDetailViewModel @Inject constructor(
         val items = mutableListOf(
             RelativeDownloadItem(
                 url = "https://play.dlsite.com/api/v3/download?workno=$workno",
-                relativePath = "dlsite_lossless_archive.zip",
+                relativePath = DLSITE_LOSSLESS_ARCHIVE_FILE_NAME,
             ),
         )
         val coverUrl = album.coverUrl.trim()
@@ -2896,26 +2897,29 @@ class AlbumDetailViewModel @Inject constructor(
 
         if (initialSelected.isEmpty()) { onFinished(false); return }
 
+
+        fun baseKey(name: String) = buildString(name.length) {
+            name.forEach { append(it.uppercaseChar().lowercaseChar()) }
+        }
+
+        val matchingSubtitles = mutableMapOf<Pair<String, String>, MutableList<AsmrOneLeafDownload>>()
+        leaves.forEach { subtitle ->
+            val path = subtitle.relativePath
+            if (path.substringAfterLast('.').lowercase() !in subExts) return@forEach
+            val directory = path.substringBeforeLast('/', "")
+            val base = baseKey(path.substringBeforeLast('.'))
+            var end = base.length
+            while (end >= 0) {
+                matchingSubtitles.getOrPut(directory to base.substring(0, end), ::mutableListOf).add(subtitle)
+                end = base.lastIndexOf('.', end - 1)
+            }
+        }
         val selected = linkedSetOf<AsmrOneLeafDownload>()
         initialSelected.forEach { media ->
             selected.add(media)
-            val mediaRelPath = media.relativePath
-            val mediaBase = mediaRelPath.substringBeforeLast('.')
-            val mediaDir = mediaRelPath.substringBeforeLast('/', "")
-
-            leaves.forEach subtitleLoop@{ potentialSub ->
-                val subRelPath = potentialSub.relativePath
-                val subExt = subRelPath.substringAfterLast('.').lowercase()
-                if (!subExts.contains(subExt)) return@subtitleLoop
-
-                val subDir = subRelPath.substringBeforeLast('/', "")
-                if (subDir != mediaDir) return@subtitleLoop
-
-                val subBase = subRelPath.substringBeforeLast('.')
-                val isMatch = subBase.equals(mediaBase, ignoreCase = true) ||
-                    subBase.startsWith("$mediaBase.", ignoreCase = true)
-                if (isMatch) selected.add(potentialSub)
-            }
+            val directory = media.relativePath.substringBeforeLast('/', "")
+            val base = baseKey(media.relativePath.substringBeforeLast('.'))
+            matchingSubtitles[directory to base]?.let(selected::addAll)
         }
 
         enqueueRemoteLeafDownloads(

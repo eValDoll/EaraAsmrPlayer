@@ -12,6 +12,7 @@ import androidx.work.WorkerParameters
 import com.asmr.player.cache.CacheImageModel
 import com.asmr.player.cache.ImageCacheEntryPoint
 import com.asmr.player.data.local.db.AppDatabaseProvider
+import com.asmr.player.data.local.library.refreshScannedAlbumCover
 import com.asmr.player.nas.LibraryWorkspace
 import com.asmr.player.util.DlsiteAntiHotlink
 import dagger.hilt.android.EntryPointAccessors
@@ -29,6 +30,16 @@ class AlbumCoverThumbWorker(
 
         val database = AppDatabaseProvider.get(applicationContext)
         val albumDao = database.albumDao()
+        inputData.getString(KEY_DOWNLOAD_ROOT)?.let { root ->
+            if (albumDao.getAlbumById(albumId)?.downloadPath != root) return Result.success()
+            refreshScannedAlbumCover(
+                context = applicationContext,
+                albumDao = albumDao,
+                albumId = albumId,
+                firstAudioPath = inputData.getString(KEY_FIRST_AUDIO),
+                directoryCoverPath = inputData.getString(KEY_DIRECTORY_COVER).orEmpty(),
+            )
+        }
         val entity = albumDao.getAlbumById(albumId) ?: return Result.success()
 
         val source = entity.manualCoverPath.takeIf { it.isNotBlank() && it != "null" }
@@ -88,6 +99,9 @@ class AlbumCoverThumbWorker(
 
     companion object {
         const val KEY_ALBUM_ID = "albumId"
+        internal const val KEY_DOWNLOAD_ROOT = "downloadRoot"
+        internal const val KEY_FIRST_AUDIO = "firstAudio"
+        internal const val KEY_DIRECTORY_COVER = "directoryCover"
         private const val THUMB_VERSION = 2
         private const val THUMB_SIZE_PX = 640
     }

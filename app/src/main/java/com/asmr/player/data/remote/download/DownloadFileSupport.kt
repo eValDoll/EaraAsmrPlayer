@@ -7,6 +7,10 @@ import com.asmr.player.nas.LibraryWorkspace
 
 const val DOWNLOAD_STATE_FINALIZING = "FINALIZING"
 internal const val DOWNLOAD_STATE_IMPORT_FAILED = "IMPORT_FAILED"
+internal const val DLSITE_LOSSLESS_ARCHIVE_FILE_NAME = "dlsite_lossless_archive.zip"
+
+internal fun isDlsiteLosslessArchive(fileName: String): Boolean =
+    fileName.equals(DLSITE_LOSSLESS_ARCHIVE_FILE_NAME, ignoreCase = true)
 
 private const val DLSITE_PLAY_SCRAMBLED_PART_SUFFIX = ".dlsite-scrambled.part"
 

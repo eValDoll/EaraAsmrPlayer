@@ -101,7 +101,7 @@ class DownloadDirectoryBlockingTest {
                 val storage = DownloadStorageGateway(context)
                 val store = DownloadDestinationStore(context)
                 val coordinator = DownloadDirectoryCoordinator(database, store, storage)
-                val manager = DownloadManager(context, database.downloadDao(), coordinator, storage)
+                val manager = DownloadManager(context, database, coordinator, storage)
                 val request = DownloadBatchRequest("RJ111111", "album:RJ111111", listOf(
                     RelativeDownloadItem("https://example.test/a.mp3", "a.mp3")
                 ), albumRjCode = "RJ111111")
