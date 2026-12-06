@@ -11,7 +11,7 @@ class DlsiteRecommendationApiTest {
     fun loadsAllThreeRowsWithTheCurrentApi() = runBlocking {
         val workNo = "RJ01707048"
         val page = "https://www.dlsite.com/maniax/work/=/product_id/$workNo.html?locale=zh_CN".toHttpUrl()
-        val recommendations = fetchDlsiteRecommendations(page, workNo) { url ->
+        val recommendations = fetchDlsiteRecommendations(page, productId = workNo, selectedWorkNo = workNo) { url ->
             assertEquals("www.dlsite.com", url.host)
             assertEquals("/api/linkedProductList/maniax", url.encodedPath.substringBeforeLast('/'))
             assertEquals(workNo, url.queryParameter("product_id"))
@@ -73,10 +73,35 @@ class DlsiteRecommendationApiTest {
     }
 
     @Test
+    fun loadsRecommendationsForTheParentOfASelectedTranslation() = runBlocking {
+        val parent = "RJ01407001"
+        val translation = "RJ01407002"
+        val page = "https://www.dlsite.com/maniax/work/=/product_id/$parent.html?translation=$translation".toHttpUrl()
+        val recommendations = fetchDlsiteRecommendations(page, productId = parent, selectedWorkNo = translation) { url ->
+            assertEquals(parent, url.queryParameter("product_id"))
+            val recommendedWork = when (url.pathSegments.last()) {
+                "makerProducts" -> "RJ01232781"
+                "voiceProducts" -> "RJ01144266"
+                "interestProducts" -> "RJ01644635"
+                else -> error("Unexpected recommendation endpoint: $url")
+            }
+            """{"data":{"products":[
+                {"product_id":"$parent"},
+                {"product_id":"$translation"},
+                {"product_id":"$recommendedWork"}
+            ]}}"""
+        }
+
+        assertEquals(listOf("RJ01232781"), recommendations.circleWorks.map { it.rjCode })
+        assertEquals(listOf("RJ01144266"), recommendations.sameVoiceWorks.map { it.rjCode })
+        assertEquals(listOf("RJ01644635"), recommendations.alsoBoughtWorks.map { it.rjCode })
+    }
+
+    @Test
     fun usesTheResolvedPageRouteAndKeepsAvailableRowsAfterFailures() = runBlocking {
         val workNo = "RJ01781398"
         val page = "https://www.dlsite.com/girls/announce/=/product_id/$workNo.html".toHttpUrl()
-        val recommendations = fetchDlsiteRecommendations(page, workNo) { url ->
+        val recommendations = fetchDlsiteRecommendations(page, productId = workNo, selectedWorkNo = workNo) { url ->
             assertEquals("/api/linkedProductList/girls", url.encodedPath.substringBeforeLast('/'))
             assertEquals(workNo, url.queryParameter("product_id"))
             assertEquals("announce", url.queryParameter("product_type"))
