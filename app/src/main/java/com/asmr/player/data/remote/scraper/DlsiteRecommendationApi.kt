@@ -14,14 +14,15 @@ private val recommendationGson = Gson()
 
 internal suspend fun fetchDlsiteRecommendations(
     workPageUrl: HttpUrl,
-    workNo: String,
+    productId: String,
+    selectedWorkNo: String,
     fetchBody: suspend (HttpUrl) -> String
 ): DlsiteRecommendations = coroutineScope {
     val (floor, productType) = workPageUrl.pathSegments
     val endpoint = DLSITE_DOMAIN.toHttpUrl().newBuilder()
         .addPathSegments("api/linkedProductList")
         .addPathSegment(floor)
-        .addQueryParameter("product_id", workNo)
+        .addQueryParameter("product_id", productId)
         .addQueryParameter("product_type", productType)
         .build()
 
@@ -38,7 +39,7 @@ internal suspend fun fetchDlsiteRecommendations(
         return (products.released.orEmpty() + products.announced.orEmpty())
             .mapNotNull { product ->
                 val id = DlsiteWorkNo.normalizeWorkNo(product.id.orEmpty())
-                if (id.isEmpty() || id == workNo) return@mapNotNull null
+                if (id.isEmpty() || id == productId || id == selectedWorkNo) return@mapNotNull null
                 val cover = product.image?.thumbnailUrl.orEmpty().ifBlank { product.image?.originalUrl.orEmpty() }
                 DlsiteRecommendedWork(
                     rjCode = id,

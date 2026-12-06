@@ -395,7 +395,11 @@ class DLSiteScraper @Inject constructor(
         val page = fetchWorkPage(clean, locale = locale) ?: return@withContext DlsiteWorkInitialDetail(workInfo = null)
         coroutineScope {
             val recommendations = async {
-                fetchDlsiteRecommendations(page.doc.location().toHttpUrl(), clean) { url ->
+                fetchDlsiteRecommendations(
+                    workPageUrl = page.doc.location().toHttpUrl(),
+                    productId = page.translation?.parentWorkNo ?: clean,
+                    selectedWorkNo = clean
+                ) { url ->
                     runInterruptible {
                         connect(url.toString(), locale)
                             .header("Accept", "application/json")
