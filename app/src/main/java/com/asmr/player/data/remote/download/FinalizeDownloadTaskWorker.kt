@@ -14,6 +14,7 @@ import com.asmr.player.data.local.db.entities.DownloadTaskEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import com.asmr.player.util.LocalFileSnapshot
+import com.asmr.player.util.isScannableLocalStorageEntry
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -81,13 +82,30 @@ class FinalizeDownloadTaskWorker(context: Context, parameters: WorkerParameters)
                 .ifBlank { task.rootDir.ifBlank { taskRootDir } }
             val nas = LibraryWorkspace.owns(android.net.Uri.parse(resolvedAlbumRoot))
             if (nas) foregroundNasTransfer(task.title)
-            fun nasSnapshot() = storage.walk(resolvedAlbumRoot).associateBy { storage.stableIdentity(it.reference) }
+            suspend fun nasSnapshot() = storage.walkNasDownload(resolvedAlbumRoot).associateBy { storage.stableIdentity(it.reference) }
             var nasEntries = if (nas) nasSnapshot() else null
-            val completedMarker = if (nas) nasEntries?.values?.firstOrNull { it.relativePath == ".download_complete" }?.reference
+            val completedMarker = if (nas) nasEntries?.values?.firstOrNull { !it.isDirectory && it.relativePath == ".download_complete" }?.reference
                 else storage.findFile(resolvedAlbumRoot, ".download_complete")
+            val stagedNasArchives = if (nas) {
+                items.filter { item ->
+                    item.state == DOWNLOAD_STATE_FINALIZING && isDlsiteLosslessArchive(item.fileName) &&
+                        !storage.isDocumentReference(item.filePath)
+                }
+            } else {
+                emptyList()
+            }
             val invalidItems = items.filter { item ->
-                val extractedArchive = item.fileName.equals("dlsite_lossless_archive.zip", true) && completedMarker != null
-                if (extractedArchive) return@filter false
+                if (nas && isDlsiteLosslessArchive(item.fileName)) {
+                    if (item.state == WorkInfo.State.SUCCEEDED.name) return@filter false
+                    val staging = downloadStagingFile(applicationContext, item)
+                    if (!staging.isFile || item.total > 0L && staging.length() != item.total) return@filter true
+                    if (!storage.isDocumentReference(item.filePath)) {
+                        return@filter item.filePath != staging.absolutePath ||
+                            !nasLosslessContentsMatch(staging, nasEntries.orEmpty().values)
+                    }
+                } else if (isDlsiteLosslessArchive(item.fileName) && completedMarker != null) {
+                    return@filter false
+                }
                 val length = if (nas) nasEntries?.get(storage.stableIdentity(item.filePath))?.takeUnless { it.isDirectory }?.sizeBytes
                     else if (storage.exists(item.filePath)) storage.size(item.filePath) else null
                 length == null || (item.total > 0L && !item.hasDlsitePlayImageTransform() && length != item.total)
@@ -106,15 +124,24 @@ class FinalizeDownloadTaskWorker(context: Context, parameters: WorkerParameters)
                     nasEntries = nasEntries?.values,
                 )
             } else {
-                finalizeDlsiteLosslessArchiveIfNeeded(File(resolvedAlbumRoot), items)
+                finalizeDlsiteLosslessArchiveIfNeeded(applicationContext, File(resolvedAlbumRoot), items)
                 null
             }
             if (nas && archive != null) nasEntries = nasSnapshot()
 
+            val nasImportEntries = nasEntries?.values?.filterNot { it.reference == archive?.filePath }
+            val nasSubtitles = nasImportEntries?.let { entries ->
+                readNasDownloadSubtitles(
+                    entries = entries.filter { isScannableLocalStorageEntry(it.relativePath, it.isDirectory) },
+                    readRemote = { subtitle -> storage.openInput(subtitle.reference).use { it.readBytes() } },
+                    stagingArchive = (stagedNasArchives.firstOrNull() ?: archive)?.let { downloadStagingFile(applicationContext, it) },
+                )
+            }
             val sourceSnapshots = if (nas) emptyMap() else (listOf(resolvedAlbumRoot) + storage.walk(resolvedAlbumRoot).map { it.reference })
                 .associateWith { LocalFileSnapshot.read(applicationContext, it) }
-            db.withTransaction {
-                upsertDownloadedAlbumToLibrary(
+            val (imported, coverRefresh) = db.withTransaction {
+                if (!dao.isReadyForFinalization(task.id)) return@withTransaction false to null
+                val cover = upsertDownloadedAlbumToLibrary(
                     db = db,
                     appContext = applicationContext,
                     rootDir = resolvedAlbumRoot,
@@ -129,28 +156,30 @@ class FinalizeDownloadTaskWorker(context: Context, parameters: WorkerParameters)
                     albumDescription = task.albumDescription.ifBlank { albumDescription },
                     albumWorkId = task.albumWorkId.ifBlank { albumWorkId },
                     albumRjCode = task.albumRjCode.ifBlank { albumRjCode },
-                    documentEntries = nasEntries?.values?.filterNot { it.reference == archive?.filePath },
+                    documentEntries = nasImportEntries,
+                    documentSubtitles = nasSubtitles,
                 )
-
-                if (nasEntries != null) {
-                    check(nasEntries == nasSnapshot()) {
-                        com.asmr.player.i18n.appString(com.asmr.player.R.string.ui_the_local_file_changed_during_this_task_writing)
+                sourceSnapshots.forEach { (reference, snapshot) -> snapshot.requireUnchanged(applicationContext, reference) }
+                if (nas) {
+                    if (completedMarker == null) storage.markNasDownloadComplete(resolvedAlbumRoot)
+                } else {
+                    runCatching {
+                        if (storage.isDocumentReference(resolvedAlbumRoot)) {
+                            storage.ensureFile(resolvedAlbumRoot, ".download_complete", "application/octet-stream")
+                        } else {
+                            val marker = File(resolvedAlbumRoot, ".download_complete")
+                            if (!marker.exists()) marker.createNewFile()
+                        }
+                        Unit
                     }
                 }
-                sourceSnapshots.forEach { (reference, snapshot) -> snapshot.requireUnchanged(applicationContext, reference) }
-                runCatching {
-                    if (storage.isDocumentReference(resolvedAlbumRoot)) {
-                        storage.ensureFile(resolvedAlbumRoot, ".download_complete", "application/octet-stream")
-                    } else {
-                        val marker = File(resolvedAlbumRoot, ".download_complete")
-                        if (!marker.exists()) marker.createNewFile()
-                    }
-                    Unit
-                }.onFailure { if (LibraryWorkspace.nas) throw it }
                 dao.finishFinalizingItems(task.id, System.currentTimeMillis())
+                true to cover
             }
-            archive?.let { item ->
-                storage.delete(item.filePath)
+            if (!imported) return ListenableWorker.Result.success()
+            coverRefresh?.enqueue(applicationContext)
+            archive?.let { storage.delete(it.filePath) }
+            (stagedNasArchives + listOfNotNull(archive)).forEach { item ->
                 downloadStagingFile(applicationContext, item).delete()
             }
             ListenableWorker.Result.success()

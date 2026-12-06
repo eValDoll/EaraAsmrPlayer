@@ -95,9 +95,6 @@ interface DownloadDao {
     @Query("SELECT * FROM download_items WHERE workId = :workId LIMIT 1")
     suspend fun getItemByWorkId(workId: String): DownloadItemEntity?
 
-    @Query("SELECT * FROM download_items WHERE taskId = :taskId AND relativePath = :relativePath LIMIT 1")
-    suspend fun getItemByTaskAndRelativePath(taskId: Long, relativePath: String): DownloadItemEntity?
-
     @Query("UPDATE download_items SET filePath = :filePath, targetDir = :targetDir, updatedAt = :updatedAt WHERE workId = :workId")
     suspend fun updateItemDestination(workId: String, filePath: String, targetDir: String, updatedAt: Long)
 
@@ -124,6 +121,9 @@ interface DownloadDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertItem(item: DownloadItemEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertItems(items: List<DownloadItemEntity>)
 
     @Query(
         "UPDATE download_items " +

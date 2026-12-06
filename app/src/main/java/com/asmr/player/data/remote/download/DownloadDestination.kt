@@ -10,6 +10,8 @@ import androidx.datastore.preferences.core.edit
 import com.asmr.player.data.settings.SettingsKeys
 import com.asmr.player.data.settings.settingsDataStore
 import com.asmr.player.nas.ActiveWebDav
+import com.asmr.player.nas.DavEntry
+import com.asmr.player.nas.WebDavClient
 import com.asmr.player.nas.LibraryWorkspace
 import com.asmr.player.util.documentTreeDisplayPath
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -19,6 +21,9 @@ import java.io.OutputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -153,6 +158,117 @@ class DownloadStorageGateway @Inject constructor(
                 ?: error(appString(R.string.ui_unable_to_create_download_directory))
         }
         current
+    }
+
+    internal fun batchFolders(
+        root: String,
+        requested: Map<String, Set<String>> = emptyMap(),
+        exactFolder: String? = null,
+    ) = DownloadBatchFolders(root, requested, exactFolder)
+
+    internal data class ExistingFile(val reference: String, val size: Long)
+
+    internal inner class DownloadBatchFolders(
+        private val root: String,
+        private val requested: Map<String, Set<String>>,
+        private val exactFolder: String?,
+    ) {
+        private val nas = LibraryWorkspace.owns(Uri.parse(root))
+        private val resolved = mutableMapOf<String, String>()
+        private val listings = mutableMapOf<String, Map<String, ExistingFile>>()
+
+        suspend fun resolve(relativePath: String): String {
+            resolved[relativePath]?.let { return it }
+            val reference = when {
+                nas -> resolveNas(relativePath)
+                !isDocumentReference(root) -> File(root, relativePath).absolutePath
+                relativePath.isEmpty() -> normalizeDocumentReference(root)
+                else -> {
+                    val parent = resolve(relativePath.substringBeforeLast('/', ""))
+                    resolveDirectory(parent, relativePath.substringAfterLast('/'))
+                }
+            }
+            return reference.also { resolved[relativePath] = it }
+        }
+
+        private suspend fun resolveNas(relativePath: String): String {
+            val directory = if (relativePath.isEmpty()) normalizeDocumentReference(root)
+                else nasBatchChildReference(root, relativePath)
+            val client = ActiveWebDav.client(context)
+            val path = LibraryWorkspace.path(Uri.parse(directory))
+            val names = requested[relativePath].orEmpty()
+            var files = lookupNasFolder(client, path, names, relativePath == exactFolder)
+            if (files == null) {
+                if (relativePath.isNotEmpty()) resolve(relativePath.substringBeforeLast('/', ""))
+                files = if (client.createDownloadDirectory(path)) {
+                    emptyList()
+                } else {
+                    checkNotNull(lookupNasFolder(client, path, names, relativePath == exactFolder))
+                }
+            }
+            listings[directory] = files.associate { entry ->
+                entry.name to ExistingFile(nasChildReference(directory, entry.name), entry.size)
+            }
+            return directory
+        }
+
+        private suspend fun lookupNasFolder(
+            client: WebDavClient,
+            path: String,
+            names: Set<String>,
+            exact: Boolean,
+        ): List<DavEntry>? {
+            if (names.size > 1 && !exact) return client.downloadFiles(path, names)
+            val found = when (names.size) {
+                0 -> emptyList()
+                1 -> listOfNotNull(client.downloadFile("$path/${names.single()}"))
+                else -> coroutineScope {
+                    names.map { name -> async { client.downloadFile("$path/$name") } }.awaitAll().filterNotNull()
+                }
+            }
+            // A successful file probe already proves that the folder exists.
+            return if (found.isNotEmpty() || client.downloadDirectoryExists(path)) found else null
+        }
+
+        fun existingFiles(directory: String, names: Set<String>): Map<String, ExistingFile> {
+            if (nas) return listings[directory].orEmpty()
+            if (names.isEmpty()) return emptyMap()
+            if (isDocumentReference(directory)) {
+                return queryChildren(directory).filter { !it.isDirectory && it.displayName in names }
+                    .associate { it.displayName to ExistingFile(it.reference, it.sizeBytes) }
+            }
+            return names.mapNotNull { name ->
+                val file = File(directory, name)
+                if (file.isFile) name to ExistingFile(file.absolutePath, file.length()) else null
+            }.toMap()
+        }
+    }
+
+    internal fun nasBatchChildReference(root: String, relativePath: String): String =
+        nasChildReference(normalizeDocumentReference(root), relativePath)
+
+    internal suspend fun walkNasDownload(root: String): List<DownloadStorageEntry> {
+        val uri = Uri.parse(normalizeDocumentReference(root))
+        val path = LibraryWorkspace.path(uri)
+        val prefix = if (path.isEmpty()) "" else "$path/"
+        return ActiveWebDav.client(context).downloadTree(path).map { entry ->
+            entry.toDownloadStorageEntry(uri).copy(relativePath = entry.path.removePrefix(prefix))
+        }
+    }
+
+    internal fun markNasDownloadComplete(root: String) {
+        val marker = nasBatchChildReference(root, ".download_complete")
+        ActiveWebDav.client(context).createFile(LibraryWorkspace.path(Uri.parse(marker)))
+    }
+
+    internal suspend fun deleteNasDownloadDirectory(reference: String) {
+        ActiveWebDav.client(context).deleteDownloadDirectory(LibraryWorkspace.path(Uri.parse(reference)))
+    }
+
+    internal fun nasChildReference(directory: String, name: String): String {
+        val uri = Uri.parse(directory)
+        val path = "${LibraryWorkspace.path(uri)}/$name"
+        return DocumentsContract.buildDocumentUriUsingTree(uri, LibraryWorkspace.documentId(path)).toString()
     }
 
     suspend fun findFile(directory: String, name: String): String? = withContext(Dispatchers.IO) {
@@ -353,14 +469,7 @@ class DownloadStorageGateway @Inject constructor(
             parentUri
         }
         if (LibraryWorkspace.owns(parentUri)) {
-            return ActiveWebDav.client(context).list(LibraryWorkspace.path(parentId)).map { entry ->
-                val document = DocumentsContract.buildDocumentUriUsingTree(treeUri, LibraryWorkspace.documentId(entry.path))
-                DownloadStorageEntry(
-                    reference = document.toString(), relativePath = entry.name, displayName = entry.name,
-                    mimeType = if (entry.directory) DocumentsContract.Document.MIME_TYPE_DIR else downloadMimeType(entry.name),
-                    sizeBytes = entry.size, isDirectory = entry.directory, modified = entry.modified,
-                )
-            }
+            return ActiveWebDav.client(context).list(LibraryWorkspace.path(parentId)).map { it.toDownloadStorageEntry(treeUri) }
         }
         val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentId)
         val projection = arrayOf(
@@ -390,6 +499,16 @@ class DownloadStorageGateway @Inject constructor(
             result
         }.orEmpty()
     }
+
+    private fun DavEntry.toDownloadStorageEntry(tree: Uri) = DownloadStorageEntry(
+        reference = DocumentsContract.buildDocumentUriUsingTree(tree, LibraryWorkspace.documentId(path)).toString(),
+        relativePath = name,
+        displayName = name,
+        mimeType = if (directory) DocumentsContract.Document.MIME_TYPE_DIR else downloadMimeType(name),
+        sizeBytes = size,
+        isDirectory = directory,
+        modified = modified,
+    )
 
     private fun documentIdentity(reference: String): Pair<String, String>? {
         val uri = runCatching { Uri.parse(reference) }.getOrNull() ?: return null
