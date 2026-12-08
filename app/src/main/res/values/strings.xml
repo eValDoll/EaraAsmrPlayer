@@ -956,7 +956,6 @@
     <string name="ui_slice_play" formatted="false">"Slice play"</string>
     <string name="ui_play_mode" formatted="false">"play mode"</string>
     <string name="ui_fast_forward_10_seconds" formatted="false">"Fast forward 10 seconds"</string>
-    <string name="ui_there_are_no_synchronized_lyrics_in_the_current" formatted="false">"There are no synchronized lyrics in the current audio"</string>
     <string name="ui_long_press_to_adjust_volume" formatted="false">"Long press to adjust volume"</string>
     <string name="ui_volume" formatted="false">"volume"</string>
     <string name="ui_play_queue" formatted="false">"play queue"</string>

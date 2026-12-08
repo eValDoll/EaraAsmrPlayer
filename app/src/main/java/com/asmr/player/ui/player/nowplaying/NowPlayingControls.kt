@@ -724,9 +724,30 @@ internal fun NowPlayingLyricsPreview(
     marqueeCurrentLine: Boolean = false,
     contentTopPadding: Dp = 0.dp,
     onCurrentLineAnchorChanged: ((Float) -> Unit)? = null,
-    emptyText: String = appString(R.string.ui_there_are_no_synchronized_lyrics_in_the_current),
     modifier: Modifier = Modifier
 ) {
+    val density = LocalDensity.current
+    val contentTopPaddingPx = with(density) { contentTopPadding.roundToPx() }
+    val anchorModifier = if (onCurrentLineAnchorChanged == null) Modifier else {
+        Modifier.onGloballyPositioned { coordinates ->
+            onCurrentLineAnchorChanged(coordinates.boundsInRoot().top + contentTopPaddingPx)
+        }
+    }
+    if (lyrics.isEmpty()) {
+        Box(
+            modifier = modifier.then(anchorModifier).padding(top = contentTopPadding),
+            contentAlignment = if (centered) Alignment.TopCenter else Alignment.TopStart
+        ) {
+            NowPlayingEmptyLyrics(
+                isLoading = lyricsLoading,
+                onReloadLyrics = onReloadLyrics,
+                onOpenLyrics = onOpenLyrics,
+                interactionEnabled = interactionEnabled
+            )
+        }
+        return
+    }
+
     val sortedLyrics = remember(lyrics) {
         if (lyrics.zipWithNext().all { (first, second) -> first.startMs <= second.startMs }) {
             lyrics
@@ -735,24 +756,14 @@ internal fun NowPlayingLyricsPreview(
         }
     }
     val indexFinder = remember(sortedLyrics) { SubtitleIndexFinder(sortedLyrics) }
-    val activeIndex = remember(currentPosition, indexFinder, sortedLyrics) {
-        if (sortedLyrics.isEmpty()) {
-            -1
-        } else {
-            indexFinder.findActiveIndex(currentPosition).coerceAtLeast(0)
-        }
+    val activeIndex = remember(currentPosition, indexFinder) {
+        indexFinder.findActiveIndex(currentPosition).coerceAtLeast(0)
     }
     val candidateLimit = if (multilineEnabled) 0 else upcomingCount?.coerceAtLeast(0) ?: if (tabletLayout) 8 else 6
-    val sourceContent = remember(sortedLyrics, activeIndex, emptyText, candidateLimit) {
-        val currentEntry = sortedLyrics.getOrNull(activeIndex)
-        val current = currentEntry
-            ?.text
-            ?.let(::normalizeMultilineText)
-            .orEmpty()
-            .ifBlank { emptyText }
-        val currentDurationMs = currentEntry
-            ?.let { (it.endMs - it.startMs).coerceAtLeast(0L) }
-            ?: 0L
+    val sourceContent = remember(sortedLyrics, activeIndex, candidateLimit) {
+        val currentEntry = sortedLyrics[activeIndex]
+        val current = normalizeMultilineText(currentEntry.text)
+        val currentDurationMs = (currentEntry.endMs - currentEntry.startMs).coerceAtLeast(0L)
         val upcoming = (1..candidateLimit).mapNotNull { offset ->
             val lyricIndex = activeIndex + offset
             val text = sortedLyrics
@@ -773,12 +784,6 @@ internal fun NowPlayingLyricsPreview(
             upcoming = upcoming
         )
     }
-    val isDark = AsmrTheme.colorScheme.isDark
-    val previewColors = remember(colors, sourceContent.current, emptyText, isDark) {
-        if (sourceContent.current == emptyText) {
-            colors.copy(activeText = playerSupportingTextColor(isDark))
-        } else colors
-    }
     val typographyMetrics = remember(largeTypography, highlightFontSizeSp) {
         nowPlayingLyricTypographyMetrics(largeTypography, highlightFontSizeSp)
     }
@@ -797,53 +802,16 @@ internal fun NowPlayingLyricsPreview(
         lineHeight = currentLineHeight,
         fontWeight = currentFontWeight
     )
-    if (lyrics.isEmpty() && onReloadLyrics != null) {
-        val topPaddingPx = with(LocalDensity.current) { contentTopPadding.toPx() }
-        Box(
-            modifier = modifier
-                .then(
-                    if (onCurrentLineAnchorChanged != null) {
-                        Modifier.onGloballyPositioned { onCurrentLineAnchorChanged(it.boundsInRoot().top + topPaddingPx) }
-                    } else Modifier
-                )
-                .clickable(enabled = interactionEnabled && !lyricsLoading, onClick = onOpenLyrics)
-                .padding(top = contentTopPadding),
-            contentAlignment = if (centered) Alignment.TopCenter else Alignment.TopStart
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (!lyricsLoading) {
-                    Text(
-                        text = emptyText,
-                        modifier = Modifier.weight(1f, fill = false),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = previewColors.activeText,
-                        textAlign = textAlign,
-                        maxLines = currentMaxLines,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                SubtitleReloadButton(isLoading = lyricsLoading, onClick = onReloadLyrics)
-            }
-        }
-        return
-    }
     if (multilineEnabled) {
         NowPlayingMultilineLyrics(
             text = sourceContent.current,
-            cueKey = sortedLyrics.getOrNull(activeIndex),
+            cueKey = sortedLyrics[activeIndex],
             style = currentStyle,
-            colors = previewColors,
+            colors = colors,
             centered = centered,
             interactionEnabled = interactionEnabled,
             onOpenLyrics = onOpenLyrics,
-            modifier = modifier.then(
-                if (onCurrentLineAnchorChanged != null) {
-                    Modifier.onGloballyPositioned { onCurrentLineAnchorChanged(it.boundsInRoot().top) }
-                } else Modifier
-            )
+            modifier = modifier.then(anchorModifier)
         )
         return
     }
@@ -852,25 +820,12 @@ internal fun NowPlayingLyricsPreview(
         lineHeight = typographyMetrics.upcomingLineHeightSp.sp,
         fontWeight = FontWeight.Normal
     )
-    val density = LocalDensity.current
     val textMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
-    val contentTopPaddingPx = with(density) { contentTopPadding.roundToPx() }
     val verticalSpacingPx = with(density) { verticalSpacing.roundToPx() }
     val dividerHeightPx = with(density) { 2.dp.roundToPx() }
 
     BoxWithConstraints(
-        modifier = modifier
-            .then(
-                if (onCurrentLineAnchorChanged != null) {
-                    Modifier.onGloballyPositioned { coordinates ->
-                        onCurrentLineAnchorChanged(
-                            coordinates.boundsInRoot().top + contentTopPaddingPx
-                        )
-                    }
-                } else {
-                    Modifier
-                }
-            )
+        modifier = modifier.then(anchorModifier)
             .clickable(enabled = interactionEnabled) { onOpenLyrics() }
     ) {
         val visibleUpcomingCount = remember(
@@ -1156,7 +1111,7 @@ internal fun NowPlayingLyricsPreview(
                             text = line.text,
                             durationMs = line.durationMs,
                             style = currentStyle,
-                            colors = previewColors,
+                            colors = colors,
                             fontWeight = currentFontWeight,
                             modifier = lineModifier
                         )
@@ -1164,7 +1119,7 @@ internal fun NowPlayingLyricsPreview(
                         Text(
                             text = line.text,
                             style = if (renderAsCurrent) currentStyle else upcomingStyle,
-                            color = if (renderAsCurrent) previewColors.activeText else colors.inactiveText,
+                            color = if (renderAsCurrent) colors.activeText else colors.inactiveText,
                             modifier = lineModifier,
                             textAlign = textAlign,
                             maxLines = if (renderAsCurrent) currentMaxLines else upcomingMaxLines,

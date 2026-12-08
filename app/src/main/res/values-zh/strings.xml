@@ -956,7 +956,6 @@
     <string name="ui_slice_play" formatted="false">"切片播放"</string>
     <string name="ui_play_mode" formatted="false">"播放模式"</string>
     <string name="ui_fast_forward_10_seconds" formatted="false">"快进10秒"</string>
-    <string name="ui_there_are_no_synchronized_lyrics_in_the_current" formatted="false">"当前音频暂无同步歌词"</string>
     <string name="ui_long_press_to_adjust_volume" formatted="false">"长按调整音量"</string>
     <string name="ui_volume" formatted="false">"音量"</string>
     <string name="ui_play_queue" formatted="false">"播放队列"</string>

@@ -128,7 +128,7 @@ internal fun PlayerSurfaceHeader(
 }
 
 @Composable
-internal fun SubtitleReloadButton(isLoading: Boolean, onClick: () -> Unit) {
+private fun SubtitleReloadButton(isLoading: Boolean, onClick: () -> Unit) {
     val tint = AsmrTheme.colorScheme.onSurface
     IconButton(
         onClick = onClick,
@@ -145,6 +145,57 @@ internal fun SubtitleReloadButton(isLoading: Boolean, onClick: () -> Unit) {
                 tint = tint
             )
         }
+    }
+}
+
+@Composable
+internal fun NowPlayingEmptyLyrics(
+    isLoading: Boolean,
+    onReloadLyrics: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    onOpenLyrics: (() -> Unit)? = null,
+    interactionEnabled: Boolean = true
+) {
+    Row(
+        modifier = if (onOpenLyrics == null) modifier else {
+            modifier.clickable(enabled = interactionEnabled && !isLoading, onClick = onOpenLyrics)
+        },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        if (!isLoading) {
+            Text(
+                text = appString(R.string.ui_no_lyrics_yet),
+                modifier = Modifier.weight(1f, fill = false),
+                style = MaterialTheme.typography.bodyMedium,
+                color = playerSupportingTextColor(AsmrTheme.colorScheme.isDark)
+            )
+        }
+        if (onReloadLyrics != null) {
+            SubtitleReloadButton(isLoading = isLoading, onClick = onReloadLyrics)
+        }
+    }
+}
+
+@Composable
+internal fun NowPlayingAddLyricsButton(
+    onClick: () -> Unit,
+    enabled: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val colors = AsmrTheme.colorScheme
+    TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier,
+        colors = ButtonDefaults.textButtonColors(
+            contentColor = colors.onSurface,
+            disabledContentColor = colors.onSurface.copy(alpha = 0.38f)
+        )
+    ) {
+        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(24.dp))
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(appString(R.string.ui_add_lyrics))
     }
 }
 
@@ -175,16 +226,8 @@ internal fun NowPlayingLyricsSurface(
         animationSpec = tween(durationMillis = if (contentVisible) 220 else 120),
         label = "nowPlayingLyricsSurfaceAlpha"
     )
-    if (!contentVisible && lyrics.isEmpty() && onReloadLyrics != null) {
-        Box(modifier = modifier, contentAlignment = Alignment.Center) {
-            SubtitleReloadButton(isLoading = true, onClick = onReloadLyrics)
-        }
-        return
-    }
     val effectiveInteractionEnabled = interactionEnabled && contentVisible
-    BoxWithConstraints(
-        modifier = modifier.graphicsLayer { alpha = surfaceAlpha }
-    ) {
+    BoxWithConstraints(modifier = modifier) {
         if (isLandscape) {
             HorizontalStereoSpectrum(
                 lineColor = spectrumColor,
@@ -193,50 +236,18 @@ internal fun NowPlayingLyricsSurface(
                     .fillMaxWidth()
                     .height(if (maxWidth >= 840.dp) 112.dp else 88.dp)
                     .align(Alignment.Center)
+                    .graphicsLayer { alpha = surfaceAlpha }
             )
         }
         if (lyrics.isEmpty()) {
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 24.dp),
-                verticalArrangement = Arrangement.Center,
+                modifier = Modifier.align(Alignment.Center).padding(horizontal = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)
-                ) {
-                    Text(
-                        text = appString(R.string.ui_no_lyrics_yet),
-                        modifier = Modifier.weight(1f, fill = false),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = playerSupportingTextColor(AsmrTheme.colorScheme.isDark)
-                    )
-                    if (onReloadLyrics != null) {
-                        SubtitleReloadButton(isLoading = false, onClick = onReloadLyrics)
-                    }
-                }
-                if (onAddLyrics != null) {
+                NowPlayingEmptyLyrics(isLoading = !contentVisible, onReloadLyrics = onReloadLyrics)
+                if (contentVisible && onAddLyrics != null) {
                     Spacer(modifier = Modifier.height(14.dp))
-                    TextButton(
-                        onClick = onAddLyrics,
-                        enabled = effectiveInteractionEnabled,
-                        colors = ButtonDefaults.textButtonColors(
-                            containerColor = Color.Transparent,
-                            contentColor = AsmrTheme.colorScheme.onSurface,
-                            disabledContainerColor = Color.Transparent,
-                            disabledContentColor = AsmrTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                        )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(androidx.compose.ui.res.stringResource(R.string.ui_add_lyrics))
-                    }
+                    NowPlayingAddLyricsButton(onClick = onAddLyrics, enabled = effectiveInteractionEnabled)
                 }
             }
         } else {
@@ -248,7 +259,7 @@ internal fun NowPlayingLyricsSurface(
                 transparentTimelineControls = transparentTimelineControls,
                 showPlaybackTimeline = true,
                 colors = lyricColors,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = surfaceAlpha },
                 isLandscape = isLandscape,
                 settings = lyricsPageSettings,
                 interactionEnabled = effectiveInteractionEnabled,

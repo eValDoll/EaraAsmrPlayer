@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import com.asmr.player.data.settings.LyricsPageSettings
 import com.asmr.player.data.settings.PlayerBackgroundMode
@@ -40,11 +41,17 @@ class PlayerSupportingTextTest {
     fun emptyLyricsShowsNeutralTextAndReloadsInBothLayouts() {
         val surfaceCase = mutableStateOf(surfaceCases.first())
         val expanded = mutableStateOf(false)
+        val reloadAvailable = mutableStateOf(true)
         var reloads = 0
         var lyricPageOpens = 0
         compose.setContent {
             PlayerTextTheme(surfaceCase.value) {
                 val colors = rememberLyricReadableColors(accentColor = AsmrTheme.colorScheme.primary)
+                val onReload: (() -> Unit)? = if (reloadAvailable.value) {
+                    { reloads++ }
+                } else {
+                    null
+                }
                 Box(modifier = Modifier.fillMaxWidth().height(240.dp)) {
                     if (expanded.value) {
                         NowPlayingLyricsSurface(
@@ -55,7 +62,7 @@ class PlayerSupportingTextTest {
                             spectrumColor = Color.Magenta,
                             lyricsPageSettings = LyricsPageSettings(),
                             onSeekTo = {},
-                            onReloadLyrics = { reloads++ },
+                            onReloadLyrics = onReload,
                         )
                     } else {
                         NowPlayingLyricsPreview(
@@ -63,21 +70,26 @@ class PlayerSupportingTextTest {
                             currentPosition = 0L,
                             onOpenLyrics = { lyricPageOpens++ },
                             colors = colors,
-                            onReloadLyrics = { reloads++ },
-                            emptyText = "暂无歌词",
+                            onReloadLyrics = onReload,
                         )
                     }
                 }
             }
         }
 
+        val emptyLabelSize = textStyle("暂无歌词").fontSize
         surfaceCases.forEach { case ->
             listOf(false, true).forEach { useExpandedLayout ->
-                compose.runOnIdle {
-                    surfaceCase.value = case
-                    expanded.value = useExpandedLayout
+                listOf(false, true).forEach { canReload ->
+                    compose.runOnIdle {
+                        surfaceCase.value = case
+                        expanded.value = useExpandedLayout
+                        reloadAvailable.value = canReload
+                    }
+                    val style = textStyle("暂无歌词")
+                    assertEquals(emptyLabelSize, style.fontSize)
+                    assertEquals(case.expectedTextColor, style.color)
                 }
-                assertTextColor("暂无歌词", case.expectedTextColor)
             }
         }
         listOf(false, true).forEach { useExpandedLayout ->
@@ -119,9 +131,13 @@ class PlayerSupportingTextTest {
     }
 
     private fun assertTextColor(text: String, expected: Color) {
+        assertEquals("$text 应使用不透明中性色", expected, textStyle(text).color)
+    }
+
+    private fun textStyle(text: String): TextStyle {
         val layouts = mutableListOf<TextLayoutResult>()
         compose.onNodeWithText(text).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-        assertEquals("$text 应使用不透明中性色", expected, layouts.single().layoutInput.style.color)
+        return layouts.single().layoutInput.style
     }
 
     @Composable

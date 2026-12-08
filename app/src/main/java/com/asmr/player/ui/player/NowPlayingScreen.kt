@@ -2364,7 +2364,38 @@ internal fun NowPlayingScreen(
                                         .weight(1f)
                                         .then(lyricsMotion),
                                     contentAlignment = Alignment.Center
-                                ) {
+                                ) lyricsArea@{
+                                    if (lyricsState.lyrics.isEmpty()) {
+                                        Column(
+                                            modifier = Modifier.fillMaxSize().padding(horizontal = portraitContentHorizontalPadding),
+                                            horizontalAlignment = Alignment.CenterHorizontally
+                                        ) {
+                                            Spacer(modifier = Modifier.weight(1f))
+                                            NowPlayingEmptyLyrics(
+                                                isLoading = lyricsState.isLoading,
+                                                onReloadLyrics = reloadLyricsAction,
+                                                onOpenLyrics = showLyricsSurface,
+                                                interactionEnabled = !pendingRouteExit
+                                            )
+                                            Box(
+                                                modifier = Modifier.weight(1f),
+                                                contentAlignment = Alignment.TopCenter
+                                            ) {
+                                                if (!lyricsState.isLoading && openManualLyricsAction != null &&
+                                                    (expandedLyricsActive || expandedLyricsAlpha > 0.001f)
+                                                ) {
+                                                    NowPlayingAddLyricsButton(
+                                                        onClick = openManualLyricsAction,
+                                                        enabled = lyricsExpandedInteractionEnabled,
+                                                        modifier = Modifier
+                                                            .padding(top = 14.dp)
+                                                            .graphicsLayer { alpha = expandedLyricsAlpha }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        return@lyricsArea
+                                    }
                                     if (expandedLyricsActive || expandedLyricsAlpha > 0.001f) {
                                         Box(
                                             modifier = Modifier
@@ -2385,8 +2416,6 @@ internal fun NowPlayingScreen(
                                                         viewModel.seekTo(targetMs)
                                                         viewModel.play()
                                                     },
-                                                    onAddLyrics = openManualLyricsAction,
-                                                    onReloadLyrics = reloadLyricsAction.takeIf { lyricsExpandedInteractionEnabled },
                                                     transparentTimelineControls = true,
                                                     interactionEnabled = lyricsExpandedInteractionEnabled,
                                                     stableFocusAnchor = true,
@@ -2414,8 +2443,6 @@ internal fun NowPlayingScreen(
                                                     lyrics = lyricsState.lyrics,
                                                     currentPosition = progress.positionMs,
                                                     onOpenLyrics = showLyricsSurface,
-                                                    onReloadLyrics = reloadLyricsAction.takeIf { lyricsClassicInteractionEnabled },
-                                                    lyricsLoading = lyricsState.isLoading,
                                                     colors = lyricColors,
                                                     interactionEnabled = lyricsClassicInteractionEnabled,
                                                     highlightFontSizeSp = nowPlayingLyricsSettings.highlightFontSizeSp,
@@ -2428,7 +2455,6 @@ internal fun NowPlayingScreen(
                                                     currentMaxLinesOverride = 1,
                                                     upcomingMaxLinesOverride = 1,
                                                     marqueeCurrentLine = true,
-                                                    emptyText = appString(R.string.ui_no_lyrics_yet),
                                                     modifier = Modifier.fillMaxWidth()
                                                 )
                                             }
