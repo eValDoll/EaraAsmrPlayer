@@ -9,9 +9,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.asmr.player.ui.createEaraComposeRule
+import com.asmr.player.ui.common.ThemedDropdownMenuPositionProvider
 import com.asmr.player.ui.theme.AsmrPlayerTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -131,5 +137,29 @@ class PlaybackControlsLayoutTest {
             composeRule.onNodeWithText(selected).assertDoesNotExist()
         }
         composeRule.runOnIdle { assertEquals(labels, selectedActions) }
+    }
+
+    @Test
+    fun moreMenuAlignsToTrailingEdgeAndPrefersSpaceAbove() {
+        val position = ThemedDropdownMenuPositionProvider(
+            gap = 6,
+            margin = 12,
+            horizontalAlignment = Alignment.End,
+            preferAbove = true
+        )
+        val window = IntSize(360, 640)
+        val menu = IntSize(144, 128)
+        assertEquals(
+            IntOffset(196, 246),
+            position.calculatePosition(IntRect(292, 380, 340, 428), window, LayoutDirection.Ltr, menu)
+        )
+        assertEquals(
+            IntOffset(196, 84),
+            position.calculatePosition(IntRect(292, 30, 340, 78), window, LayoutDirection.Ltr, menu)
+        )
+        assertEquals(
+            IntOffset(20, 246),
+            position.calculatePosition(IntRect(20, 380, 68, 428), window, LayoutDirection.Rtl, menu)
+        )
     }
 }

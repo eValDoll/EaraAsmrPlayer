@@ -9,7 +9,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.outlined.*
@@ -24,11 +24,14 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.stateDescription
@@ -38,11 +41,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import com.asmr.player.R
 import com.asmr.player.ui.common.AudioOutputRouteIcon
 import com.asmr.player.ui.common.AppVolumeHearingWarningDialog
 import com.asmr.player.ui.common.AppVolumeSlider
 import com.asmr.player.ui.common.AppVolumeWarningSessionState
+import com.asmr.player.ui.common.ThemedDropdownMenuPositionProvider
 import com.asmr.player.playback.AppVolume
 import com.asmr.player.playback.PlaybackSnapshot
 import com.asmr.player.playback.PlayMode
@@ -68,6 +74,7 @@ internal fun PlaybackControls(
     onShowEqualizer: () -> Unit,
     onShowSleepTimer: () -> Unit,
     onManageTags: () -> Unit,
+    menuAccentColor: Color,
     sliceUiState: SliceUiState,
     modifier: Modifier = Modifier,
     bottomPadding: Dp = 0.dp,
@@ -150,6 +157,7 @@ internal fun PlaybackControls(
                 onShowEqualizer = onShowEqualizer,
                 onShowSleepTimer = onShowSleepTimer,
                 onManageTags = onManageTags,
+                menuAccentColor = menuAccentColor,
                 sliceUiState = sliceUiState,
                 actionButtonSize = fittedActionButtonSize,
                 actionIconSize = actionIconSize,
@@ -307,6 +315,7 @@ private fun PlaybackActionButtons(
     onShowEqualizer: () -> Unit,
     onShowSleepTimer: () -> Unit,
     onManageTags: () -> Unit,
+    menuAccentColor: Color,
     sliceUiState: SliceUiState,
     actionButtonSize: Dp,
     actionIconSize: Dp,
@@ -333,7 +342,7 @@ private fun PlaybackActionButtons(
             colors = IconButtonDefaults.iconButtonColors(contentColor = contentColor)
         ) {
             Icon(
-                Icons.AutoMirrored.Rounded.ArrowForward,
+                Icons.Outlined.LibraryMusic,
                 contentDescription = appString(R.string.ui_album_details),
                 tint = contentColor.copy(alpha = 0.8f),
                 modifier = Modifier.size(actionIconSize)
@@ -412,7 +421,8 @@ private fun PlaybackActionButtons(
         onManageTags = onManageTags,
         buttonSize = actionButtonSize,
         iconSize = actionIconSize,
-        iconColor = contentColor
+        iconColor = contentColor,
+        accentColor = menuAccentColor
     )
 }
 
@@ -423,57 +433,84 @@ internal fun PlayerMoreActions(
     onManageTags: () -> Unit,
     buttonSize: Dp = 48.dp,
     iconSize: Dp = 24.dp,
-    iconColor: Color = AsmrTheme.colorScheme.onSurface
+    iconColor: Color = AsmrTheme.colorScheme.onSurface,
+    accentColor: Color = AsmrTheme.colorScheme.primaryStrong
 ) {
     val colors = AsmrTheme.colorScheme
-    val menuShape = RoundedCornerShape(12.dp)
+    val density = LocalDensity.current
+    val menuPosition = remember(density) {
+        with(density) {
+            ThemedDropdownMenuPositionProvider(
+                gap = 6.dp.roundToPx(),
+                margin = 12.dp.roundToPx(),
+                horizontalAlignment = Alignment.End,
+                preferAbove = true
+            )
+        }
+    }
     var expanded by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { expanded = true }, modifier = Modifier.size(buttonSize)) {
+        IconButton(onClick = { expanded = !expanded }, modifier = Modifier.size(buttonSize)) {
             Icon(
                 Icons.Rounded.MoreHoriz,
                 contentDescription = appString(R.string.ui_more_actions),
-                tint = iconColor.copy(alpha = 0.8f),
+                tint = iconColor.copy(alpha = if (expanded) 1f else 0.8f),
                 modifier = Modifier.size(iconSize)
             )
         }
-        MaterialTheme(
-            colorScheme = MaterialTheme.colorScheme.copy(
-                surface = colors.surface,
-                surfaceContainer = colors.surface,
-                onSurface = colors.onSurface,
-                primary = colors.primary
-            ),
-            shapes = MaterialTheme.shapes.copy(extraSmall = menuShape)
-        ) {
-            DropdownMenu(
-                expanded = expanded,
+        if (expanded) {
+            Popup(
+                popupPositionProvider = menuPosition,
                 onDismissRequest = { expanded = false },
-                modifier = Modifier.border(0.5.dp, colors.onSurface.copy(alpha = 0.14f), menuShape)
+                properties = PopupProperties(focusable = true)
             ) {
-                DropdownMenuItem(
-                    text = { Text(appString(R.string.ui_player_sound_effects)) },
-                    onClick = {
-                        expanded = false
-                        onShowEqualizer()
+                val panelColor = lerp(colors.surface, accentColor, if (colors.isDark) 0.24f else 0.12f)
+                val itemIconColor = lerp(colors.onSurface, accentColor, 0.36f)
+                Surface(
+                    modifier = Modifier.width(144.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    color = panelColor.copy(alpha = 0.96f),
+                    contentColor = colors.onSurface,
+                    shadowElevation = 6.dp,
+                    border = BorderStroke(1.dp, colors.onSurface.copy(alpha = 0.16f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(5.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        PlayerMoreAction(Icons.Rounded.Tune, appString(R.string.ui_player_sound_effects), itemIconColor) {
+                            expanded = false
+                            onShowEqualizer()
+                        }
+                        PlayerMoreAction(Icons.Rounded.Timer, appString(R.string.ui_player_sleep_timer), itemIconColor) {
+                            expanded = false
+                            onShowSleepTimer()
+                        }
+                        PlayerMoreAction(Icons.AutoMirrored.Rounded.Label, appString(R.string.ui_label), itemIconColor) {
+                            expanded = false
+                            onManageTags()
+                        }
                     }
-                )
-                DropdownMenuItem(
-                    text = { Text(appString(R.string.ui_player_sleep_timer)) },
-                    onClick = {
-                        expanded = false
-                        onShowSleepTimer()
-                    }
-                )
-                DropdownMenuItem(
-                    text = { Text(appString(R.string.ui_label)) },
-                    onClick = {
-                        expanded = false
-                        onManageTags()
-                    }
-                )
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun PlayerMoreAction(icon: ImageVector, label: String, iconColor: Color, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 38.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = iconColor, modifier = Modifier.size(18.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -780,7 +817,7 @@ internal fun NowPlayingLyricsPreview(
                     Text(
                         text = emptyText,
                         modifier = Modifier.weight(1f, fill = false),
-                        style = currentStyle,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = previewColors.activeText,
                         textAlign = textAlign,
                         maxLines = currentMaxLines,

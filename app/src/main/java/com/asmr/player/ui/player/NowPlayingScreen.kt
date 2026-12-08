@@ -1616,7 +1616,8 @@ internal fun NowPlayingScreen(
                         PlayerMoreActions(
                             onShowEqualizer = showEqualizerAction,
                             onShowSleepTimer = onShowSleepTimer,
-                            onManageTags = manageTagsAction
+                            onManageTags = manageTagsAction,
+                            accentColor = accentColor
                         )
                     }
                 },
@@ -1848,6 +1849,7 @@ internal fun NowPlayingScreen(
                             onShowEqualizer = showEqualizerAction,
                             onShowSleepTimer = onShowSleepTimer,
                             onManageTags = manageTagsAction,
+                            menuAccentColor = accentColor,
                             sliceUiState = sliceUiState,
                             modifier = Modifier.heightIn(min = landscapeLayoutMetrics.controlsHeight),
                             landscapeControls = true,
@@ -2027,6 +2029,7 @@ internal fun NowPlayingScreen(
                         onShowEqualizer = showEqualizerAction,
                         onShowSleepTimer = onShowSleepTimer,
                         onManageTags = manageTagsAction,
+                        menuAccentColor = accentColor,
                         sliceUiState = sliceUiState,
                         modifier = Modifier.heightIn(min = landscapeLayoutMetrics.controlsHeight),
                         landscapeControls = true,
@@ -2490,6 +2493,7 @@ internal fun NowPlayingScreen(
                             onShowEqualizer = showEqualizerAction,
                             onShowSleepTimer = onShowSleepTimer,
                             onManageTags = manageTagsAction,
+                            menuAccentColor = accentColor,
                             sliceUiState = sliceUiState,
                             modifier = Modifier.padding(horizontal = portraitContentHorizontalPadding),
                             actionRowModifier = actionRowMotion,

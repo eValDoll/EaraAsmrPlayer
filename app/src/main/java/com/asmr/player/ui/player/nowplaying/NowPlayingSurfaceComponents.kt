@@ -130,15 +130,16 @@ internal fun PlayerSurfaceHeader(
 @Composable
 internal fun SubtitleReloadButton(isLoading: Boolean, onClick: () -> Unit) {
     val colors = AsmrTheme.colorScheme
-    Button(
+    OutlinedButton(
         onClick = onClick,
         enabled = !isLoading,
         modifier = Modifier.height(36.dp),
         shape = RoundedCornerShape(10.dp),
         contentPadding = PaddingValues(horizontal = 12.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = colors.primary,
-            contentColor = colors.onPrimary,
+        border = BorderStroke(1.dp, colors.onSurface.copy(alpha = if (isLoading) 0.18f else 0.28f)),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = colors.onSurface.copy(alpha = 0.10f),
+            contentColor = colors.onSurface,
             disabledContainerColor = colors.onSurface.copy(alpha = 0.12f),
             disabledContentColor = colors.onSurface
         )
