@@ -1121,6 +1121,7 @@ internal fun NowPlayingScreen(
     onShowQueue: () -> Unit,
     onShowSleepTimer: () -> Unit,
     onOpenPlaylistPicker: (MediaItem) -> Unit,
+    onOpenAlbumDetail: (PlayerAlbumDestination) -> Unit,
     viewModel: PlayerViewModel,
     playerBackgroundMode: PlayerBackgroundMode,
     coverBackgroundEnabled: Boolean,
@@ -1156,7 +1157,8 @@ internal fun NowPlayingScreen(
     val lyricsState by lyricsViewModel.uiState.collectAsStateWithLifecycle()
     val item = playback.currentMediaItem
     val metadata = item?.mediaMetadata
-    val canBindManualLyrics = lyricsTargetContextFromMediaItem(item) != null
+    val hasLyricsTarget = remember(item) { lyricsTargetContextFromMediaItem(item) != null }
+    val albumDestination = remember(item) { item?.playerAlbumDestination() }
     val colorScheme = AsmrTheme.colorScheme
     val playerContentColors = remember(colorScheme, playerBackgroundMode, coverBackgroundEnabled) {
         playerSurfaceColors(colorScheme, playerBackgroundMode, coverBackgroundEnabled)
@@ -1277,11 +1279,9 @@ internal fun NowPlayingScreen(
                 Intent.FLAG_GRANT_READ_URI_PERMISSION
             )
         }
-        viewModel.bindManualLyrics(uri.toString()) {
-            lyricsViewModel.refreshCurrentLyrics()
-        }
+        viewModel.bindManualLyrics(uri.toString())
     }
-    val openManualLyricsAction: (() -> Unit)? = if (canBindManualLyrics) {
+    val openManualLyricsAction: (() -> Unit)? = if (hasLyricsTarget) {
         {
             if (isOnlineMedia) {
                 viewModel.showOnlineManualLyricsUnsupported()
@@ -1372,8 +1372,10 @@ internal fun NowPlayingScreen(
     }
     var routeVisible by remember(enableStaggeredRouteEntry) { mutableStateOf(!enableStaggeredRouteEntry) }
     var pendingRouteExit by remember { mutableStateOf(false) }
+    var pendingAlbumDestination by remember { mutableStateOf<PlayerAlbumDestination?>(null) }
     var exitMotionLayout by remember { mutableStateOf<NowPlayingMotionLayout?>(null) }
     val latestOnBack = rememberUpdatedState(onBack)
+    val latestOnOpenAlbumDetail = rememberUpdatedState(onOpenAlbumDetail)
     val latestOnRouteExitStarted = rememberUpdatedState(onRouteExitStarted)
     val routeTransition = updateTransition(targetState = routeVisible, label = "nowPlayingRouteVisibility")
     val pageEntranceSettled by remember {
@@ -1402,8 +1404,19 @@ internal fun NowPlayingScreen(
         val layout = exitMotionLayout ?: return@LaunchedEffect
         if (!pendingRouteExit) return@LaunchedEffect
         delay(NowPlayingMotionSpec.totalExitDurationMs(layout).toLong())
+        pendingAlbumDestination?.let { latestOnOpenAlbumDetail.value(it) }
         latestOnBack.value()
     }
+    val openAlbumAction = albumDestination?.takeIf { surfaceMode == NowPlayingSurfaceMode.PLAYER }?.let { target ->
+        {
+            pendingAlbumDestination = target
+            requestClose()
+        }
+    }
+    val refreshLyricsAction = remember(lyricsViewModel) { lyricsViewModel::refreshCurrentLyrics }
+    val showRefreshLyrics = hasLyricsTarget && !isVideo
+    val canRefreshLyrics = showRefreshLyrics && !pendingRouteExit && !lyricsState.isLoading
+    val refreshLyricsGesture = if (canRefreshLyrics) Modifier.subtitleRefreshGesture(refreshLyricsAction) else Modifier
 
     val showLyricsSurface = remember(isVideo) {
         {
@@ -1575,6 +1588,9 @@ internal fun NowPlayingScreen(
                 onShowEqualizer = { showEqualizer = true },
                 onShowQueue = if (surfaceMode == NowPlayingSurfaceMode.PLAYER && isLandscape && isVideo) onShowQueue else null,
                 onManualBindLyrics = if (surfaceMode == NowPlayingSurfaceMode.LYRICS) openManualLyricsAction else null,
+                onOpenAlbumDetail = openAlbumAction,
+                onRefreshLyrics = refreshLyricsAction.takeIf { showRefreshLyrics },
+                lyricsLoading = lyricsState.isLoading,
                 navigationEnabled = !pendingRouteExit,
                 showTitle = showSharedHeaderTitle,
                 showDivider = !(isLandscape && surfaceMode == NowPlayingSurfaceMode.PLAYER),
@@ -1583,7 +1599,7 @@ internal fun NowPlayingScreen(
                     .padding(horizontal = sharedHeaderHorizontalPadding)
                     .then(sharedHeaderMotion)
             )
-            Box(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.fillMaxSize().then(refreshLyricsGesture)) {
                 AnimatedContent(
                     targetState = surfaceMode,
                     transitionSpec = { nowPlayingSurfaceTransform() },

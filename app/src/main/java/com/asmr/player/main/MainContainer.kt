@@ -3249,6 +3249,22 @@ fun MainContainer(
                     onOpenPlaylistPicker = { item ->
                         nowPlayingPlaylistPickerRequest = PlaylistPickerRequest(items = listOf(item))
                     },
+                    onOpenAlbumDetail = { target ->
+                        val entry = navController.currentBackStackEntry
+                        val alreadyShowingAlbum = when (entry?.destination?.route) {
+                            Routes.AlbumDetailByIdPattern ->
+                                target.albumId != null && entry.arguments?.getLong("albumId") == target.albumId
+                            Routes.AlbumDetailByRjPattern ->
+                                target.workNo != null && target.workNo.equals(entry.arguments?.getString("rj"), ignoreCase = true)
+                            else -> false
+                        }
+                        if (!alreadyShowingAlbum) {
+                            navigator.openAlbumDetail(
+                                albumId = target.albumId,
+                                rj = target.workNo.takeIf { target.albumId == null }
+                            )
+                        }
+                    },
                     viewModel = playerViewModel,
                     playerBackgroundMode = playerBackgroundMode,
                     coverBackgroundEnabled = coverBackgroundEnabled,

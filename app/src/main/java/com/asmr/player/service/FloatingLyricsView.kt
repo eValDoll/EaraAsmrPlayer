@@ -5,6 +5,8 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.MotionEvent
@@ -24,6 +26,7 @@ internal class FloatingLyricsView(context: Context) : FrameLayout(context) {
     private var currentText: String? = null
     private var currentCue: SubtitleEntry? = null
     private val scrollbarPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val panelBackground = GradientDrawable().apply { cornerRadius = dp(12).toFloat() }
     internal val scrollView = object : ScrollView(context) {
         private fun canReadMore() = multilineEnabled &&
             (canScrollVertically(-1) || canScrollVertically(1))
@@ -41,7 +44,8 @@ internal class FloatingLyricsView(context: Context) : FrameLayout(context) {
     }
 
     init {
-        setPadding(dp(14), dp(10), dp(14), dp(10))
+        background = InsetDrawable(panelBackground, dp(8), 0, dp(8), 0)
+        setPadding(dp(22), dp(10), dp(22), dp(10))
         addView(scrollView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     }
 
@@ -49,19 +53,12 @@ internal class FloatingLyricsView(context: Context) : FrameLayout(context) {
         get() = (resources.displayMetrics.heightPixels * 0.45f).roundToInt().coerceAtLeast(1)
 
     fun applySettings(settings: FloatingLyricsSettings, multiline: Boolean) {
-        setBackgroundColor(Color.argb((settings.backgroundOpacity.coerceIn(0f, 1f) * 255).roundToInt(), 0, 0, 0))
+        panelBackground.setColor(Color.argb((settings.backgroundOpacity * 255).roundToInt(), 0, 0, 0))
         val modeChanged = multilineEnabled != multiline
         multilineEnabled = multiline
         textView.apply {
             textSize = settings.size
-            val hsv = FloatArray(3)
-            Color.colorToHSV(settings.color, hsv)
-            val lightTheme = resources.configuration.uiMode and
-                android.content.res.Configuration.UI_MODE_NIGHT_MASK !=
-                android.content.res.Configuration.UI_MODE_NIGHT_YES
-            hsv[1] = if (lightTheme) hsv[1].coerceIn(0.48f, 0.88f) else hsv[1].coerceIn(0.42f, 0.90f)
-            hsv[2] = if (lightTheme) hsv[2].coerceIn(0.98f, 1f) else hsv[2].coerceIn(0.94f, 1f)
-            setTextColor(Color.HSVToColor(255, hsv))
+            setTextColor(settings.color)
             val luminance = (0.2126f * Color.red(settings.color) +
                 0.7152f * Color.green(settings.color) + 0.0722f * Color.blue(settings.color)) / 255f
             setShadowLayer(dp(4).toFloat(), 0f, dp(1).toFloat(),

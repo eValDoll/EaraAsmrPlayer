@@ -1308,6 +1308,7 @@
     <string name="follow_system">跟随系统</string>
     <string name="ui_add_to_my_lists">添加到我的列表</string>
     <string name="ui_album_details">专辑详情</string>
+    <string name="ui_refresh_lyrics">重新加载字幕</string>
     <string name="ui_purchased_login_required">请先登录后再使用“已购”搜索</string>
     <string name="ui_trial_zip">试听下载 (ZIP)</string>
     <string name="ui_translation_service_name">%1$s 翻译服务</string>

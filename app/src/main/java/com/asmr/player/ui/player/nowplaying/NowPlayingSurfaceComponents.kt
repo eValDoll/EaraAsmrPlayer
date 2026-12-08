@@ -56,6 +56,9 @@ internal fun PlayerSurfaceHeader(
     onShowEqualizer: () -> Unit,
     onShowQueue: (() -> Unit)? = null,
     onManualBindLyrics: (() -> Unit)? = null,
+    onOpenAlbumDetail: (() -> Unit)? = null,
+    onRefreshLyrics: (() -> Unit)? = null,
+    lyricsLoading: Boolean = false,
     navigationEnabled: Boolean,
     showTitle: Boolean = true,
     showDivider: Boolean = true,
@@ -104,6 +107,35 @@ internal fun PlayerSurfaceHeader(
             Spacer(modifier = Modifier.weight(1f))
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
+            val actionTint = colorScheme.onSurface.copy(alpha = if (navigationEnabled) 1f else 0.38f)
+            if (onOpenAlbumDetail != null) {
+                IconButton(onClick = onOpenAlbumDetail, enabled = navigationEnabled) {
+                    Icon(
+                        Icons.Rounded.Album,
+                        contentDescription = appString(R.string.ui_album_details),
+                        modifier = Modifier.size(if (isLandscape) 20.dp else 22.dp),
+                        tint = actionTint
+                    )
+                }
+            }
+            if (onRefreshLyrics != null) {
+                IconButton(onClick = onRefreshLyrics, enabled = navigationEnabled && !lyricsLoading) {
+                    if (lyricsLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            color = actionTint,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Icon(
+                            Icons.Rounded.Refresh,
+                            contentDescription = appString(R.string.ui_refresh_lyrics),
+                            modifier = Modifier.size(if (isLandscape) 20.dp else 22.dp),
+                            tint = actionTint
+                        )
+                    }
+                }
+            }
             if (onManualBindLyrics != null) {
                 IconButton(onClick = onManualBindLyrics) {
                     Icon(
