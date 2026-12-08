@@ -1,6 +1,7 @@
 package com.asmr.player.ui.player
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,7 +36,7 @@ class PlaybackControlsLayoutTest {
     @get:Rule val composeRule = createEaraComposeRule()
 
     @Test
-    fun resizingControlPanePreservesAllButtonSizesAndMovesActionsToTheirOwnRow() {
+    fun resizingLandscapeKeepsAllActionsVisibleAndStacksWhenNeeded() {
         val width = mutableStateOf(640.dp)
         composeRule.setContent {
             AsmrPlayerTheme {
@@ -43,13 +44,13 @@ class PlaybackControlsLayoutTest {
                     PlaybackControlsLayout(
                         landscapeControls = true,
                         compactLayout = false,
-                        actionButtonCount = 5,
+                        actionButtonCount = 6,
                         actionButtonSize = 48.dp,
                         coreButtonSize = 52.dp,
                         playButtonSize = 76.dp,
                         modifier = Modifier.heightIn(min = 80.dp),
                         actions = { buttonSize ->
-                            repeat(5) { index ->
+                            repeat(6) { index ->
                                 IconButton(onClick = {}, modifier = Modifier.size(buttonSize).testTag("action$index")) {}
                             }
                         },
@@ -63,7 +64,7 @@ class PlaybackControlsLayoutTest {
             }
         }
         // 覆盖大平板、1024dp 全屏右栏、2/3 分屏右栏及最小可用宽度，并返回大窗口。
-        for (availableWidth in listOf(640.dp, 596.dp, 506.dp, 480.dp, 311.dp, 284.dp, 640.dp)) {
+        for (availableWidth in listOf(700.dp, 648.dp, 640.dp, 506.dp, 480.dp, 311.dp, 284.dp, 700.dp)) {
             composeRule.runOnIdle { width.value = availableWidth }
             val pane = composeRule.onNodeWithTag("pane").assertWidthIsEqualTo(availableWidth).fetchSemanticsNode().boundsInRoot
             for (index in 0..4) {
@@ -72,12 +73,15 @@ class PlaybackControlsLayoutTest {
                 val bounds = button.fetchSemanticsNode().boundsInRoot
                 assertTrue(bounds.left >= pane.left && bounds.right <= pane.right + 1f)
             }
-            for (index in 0..4) {
-                composeRule.onNodeWithTag("action$index").assertIsDisplayed().assertWidthIsEqualTo(48.dp)
+            val actionSize = with(composeRule.density) {
+                minOf(48.dp, (availableWidth.roundToPx() / 6).toDp())
+            }
+            for (index in 0..5) {
+                composeRule.onNodeWithTag("action$index").assertIsDisplayed().assertWidthIsEqualTo(actionSize)
             }
             val actions = composeRule.onNodeWithTag("action0").fetchSemanticsNode().boundsInRoot
             val play = composeRule.onNodeWithTag("core2").fetchSemanticsNode().boundsInRoot
-            if (availableWidth < 596.dp) assertTrue("width=$availableWidth actions=$actions play=$play", actions.bottom < play.top)
+            if (availableWidth < 648.dp) assertTrue("width=$availableWidth actions=$actions play=$play", actions.bottom < play.top)
             else assertTrue("width=$availableWidth pane=$pane actions=$actions play=$play", kotlin.math.abs(actions.center.y - play.center.y) <= 1f)
         }
     }
@@ -118,35 +122,49 @@ class PlaybackControlsLayoutTest {
     }
 
     @Test
-    fun moreMenuListsActionsAndTogglesFloatingLyrics() {
+    fun moreMenuTogglesSlicePlaybackAndFloatingLyricsWithTimerOutside() {
         val selectedActions = mutableListOf<String>()
         val floatingLyrics = mutableStateOf(false)
-        val labels = listOf("音效", "定时", "标签", "悬浮字幕")
+        val sliceMode = mutableStateOf(false)
+        val labels = listOf("音效", "切片播放", "标签", "悬浮字幕")
         composeRule.setContent {
             AsmrPlayerTheme {
-                PlayerMoreActions(
-                    onShowEqualizer = { selectedActions += "音效" },
-                    onShowSleepTimer = { selectedActions += "定时" },
-                    onManageTags = { selectedActions += "标签" },
-                    floatingLyricsControl = FloatingLyricsControl(floatingLyrics.value) { enabled ->
-                        floatingLyrics.value = enabled
-                        selectedActions += "悬浮字幕"
-                    }
-                )
+                Row {
+                    PlayerSleepTimerAction(onClick = { selectedActions += "定时" })
+                    PlayerMoreActions(
+                        onShowEqualizer = { selectedActions += "音效" },
+                        onToggleSliceMode = {
+                            sliceMode.value = !sliceMode.value
+                            selectedActions += "切片播放"
+                        },
+                        sliceModeEnabled = sliceMode.value,
+                        onManageTags = { selectedActions += "标签" },
+                        floatingLyricsControl = FloatingLyricsControl(floatingLyrics.value) { enabled ->
+                            floatingLyrics.value = enabled
+                            selectedActions += "悬浮字幕"
+                        }
+                    )
+                }
             }
         }
 
         labels.forEach { selected ->
             composeRule.onNodeWithContentDescription("更多操作").performClick()
             labels.forEach { composeRule.onNodeWithText(it).assertIsDisplayed() }
+            composeRule.onNodeWithText("定时").assertDoesNotExist()
             composeRule.onNodeWithText(selected).performClick()
             composeRule.onNodeWithText(selected).assertDoesNotExist()
         }
         composeRule.runOnIdle { assertEquals(labels, selectedActions) }
         composeRule.onNodeWithContentDescription("更多操作").performClick()
+        composeRule.onNodeWithText("切片播放").assertIsOn().performClick()
+        composeRule.onNodeWithContentDescription("更多操作").performClick()
+        composeRule.onNodeWithText("切片播放").assertIsOff()
         composeRule.onNodeWithText("悬浮字幕").assertIsOn().performClick()
         composeRule.onNodeWithContentDescription("更多操作").performClick()
-        composeRule.onNodeWithText("悬浮字幕").assertIsOff()
+        composeRule.onNodeWithText("悬浮字幕").assertIsOff().performClick()
+        composeRule.onNodeWithContentDescription("定时").assertIsDisplayed().performClick()
+        composeRule.runOnIdle { assertEquals("定时", selectedActions.last()) }
     }
 
     @Test

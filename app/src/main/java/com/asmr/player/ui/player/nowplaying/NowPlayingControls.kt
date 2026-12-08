@@ -26,16 +26,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,7 +75,7 @@ internal fun PlaybackControls(
     onManageTags: () -> Unit,
     floatingLyricsControl: FloatingLyricsControl,
     menuAccentColor: Color,
-    sliceUiState: SliceUiState,
+    sliceModeEnabled: Boolean,
     modifier: Modifier = Modifier,
     bottomPadding: Dp = 0.dp,
     actionRowModifier: Modifier = Modifier,
@@ -144,7 +141,7 @@ internal fun PlaybackControls(
         modifier = modifier.padding(bottom = bottomPadding),
         landscapeControls = landscapeControls,
         compactLayout = compactLayout,
-        actionButtonCount = (if (landscapeControls) 4 else 5) + if (onOpenAlbumDetail != null) 1 else 0,
+        actionButtonCount = if (onOpenAlbumDetail == null) 5 else 6,
         actionButtonSize = actionButtonSize,
         coreButtonSize = coreButtonSize,
         playButtonSize = playButtonSize,
@@ -162,10 +159,9 @@ internal fun PlaybackControls(
                 onManageTags = onManageTags,
                 floatingLyricsControl = floatingLyricsControl,
                 menuAccentColor = menuAccentColor,
-                sliceUiState = sliceUiState,
+                sliceModeEnabled = sliceModeEnabled,
                 actionButtonSize = fittedActionButtonSize,
                 actionIconSize = actionIconSize,
-                landscapeControls = landscapeControls,
                 contentColor = contentColor,
             )
         },
@@ -321,10 +317,9 @@ private fun PlaybackActionButtons(
     onManageTags: () -> Unit,
     floatingLyricsControl: FloatingLyricsControl,
     menuAccentColor: Color,
-    sliceUiState: SliceUiState,
+    sliceModeEnabled: Boolean,
     actionButtonSize: Dp,
     actionIconSize: Dp,
-    landscapeControls: Boolean,
     contentColor: Color
 ) {
     IconButton(
@@ -381,48 +376,17 @@ private fun PlaybackActionButtons(
         )
     }
 
-    if (!landscapeControls) {
-        val sliceEnabled = sliceUiState.sliceModeEnabled
-        val tint by animateColorAsState(
-            targetValue = contentColor.copy(alpha = if (sliceEnabled) 1f else 0.55f),
-            animationSpec = tween(240, easing = FastOutSlowInEasing),
-            label = "sliceModeTint"
-        )
-        IconButton(
-            onClick = { viewModel.toggleSliceMode() },
-            modifier = Modifier
-                .size(actionButtonSize)
-                .semantics {
-                    selected = sliceEnabled
-                    stateDescription = if (sliceEnabled) appString(R.string.ui_enabled) else appString(R.string.ui_disabled)
-                },
-            colors = IconButtonDefaults.iconButtonColors(contentColor = contentColor)
-        ) {
-            Box(
-                modifier = Modifier.size(actionIconSize + 8.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_segment),
-                    contentDescription = appString(R.string.ui_slice_play),
-                    tint = tint,
-                    modifier = Modifier.size(actionIconSize)
-                )
-                if (sliceEnabled) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .size(width = 12.dp, height = 2.dp)
-                            .background(contentColor, RoundedCornerShape(1.dp))
-                    )
-                }
-            }
-        }
-    }
+    PlayerSleepTimerAction(
+        onClick = onShowSleepTimer,
+        buttonSize = actionButtonSize,
+        iconSize = actionIconSize,
+        iconColor = contentColor
+    )
 
     PlayerMoreActions(
         onShowEqualizer = onShowEqualizer,
-        onShowSleepTimer = onShowSleepTimer,
+        onToggleSliceMode = viewModel::toggleSliceMode,
+        sliceModeEnabled = sliceModeEnabled,
         onManageTags = onManageTags,
         floatingLyricsControl = floatingLyricsControl,
         buttonSize = actionButtonSize,
@@ -433,9 +397,31 @@ private fun PlaybackActionButtons(
 }
 
 @Composable
+internal fun PlayerSleepTimerAction(
+    onClick: () -> Unit,
+    buttonSize: Dp = 48.dp,
+    iconSize: Dp = 24.dp,
+    iconColor: Color = AsmrTheme.colorScheme.onSurface
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.size(buttonSize),
+        colors = IconButtonDefaults.iconButtonColors(contentColor = iconColor)
+    ) {
+        Icon(
+            Icons.Rounded.Timer,
+            contentDescription = appString(R.string.ui_player_sleep_timer),
+            tint = iconColor.copy(alpha = 0.8f),
+            modifier = Modifier.size(iconSize)
+        )
+    }
+}
+
+@Composable
 internal fun PlayerMoreActions(
     onShowEqualizer: () -> Unit,
-    onShowSleepTimer: () -> Unit,
+    onToggleSliceMode: () -> Unit,
+    sliceModeEnabled: Boolean,
     onManageTags: () -> Unit,
     floatingLyricsControl: FloatingLyricsControl,
     buttonSize: Dp = 48.dp,
@@ -485,20 +471,33 @@ internal fun PlayerMoreActions(
                         modifier = Modifier.padding(5.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        PlayerMoreAction(Icons.Rounded.Tune, appString(R.string.ui_player_sound_effects), itemIconColor) {
+                        PlayerMoreAction(
+                            rememberVectorPainter(Icons.Rounded.Tune),
+                            appString(R.string.ui_player_sound_effects),
+                            itemIconColor
+                        ) {
                             expanded = false
                             onShowEqualizer()
                         }
-                        PlayerMoreAction(Icons.Rounded.Timer, appString(R.string.ui_player_sleep_timer), itemIconColor) {
+                        PlayerMoreAction(
+                            icon = painterResource(R.drawable.ic_segment),
+                            label = appString(R.string.ui_slice_play),
+                            iconColor = itemIconColor,
+                            checked = sliceModeEnabled
+                        ) {
                             expanded = false
-                            onShowSleepTimer()
+                            onToggleSliceMode()
                         }
-                        PlayerMoreAction(Icons.AutoMirrored.Rounded.Label, appString(R.string.ui_label), itemIconColor) {
+                        PlayerMoreAction(
+                            rememberVectorPainter(Icons.AutoMirrored.Rounded.Label),
+                            appString(R.string.ui_label),
+                            itemIconColor
+                        ) {
                             expanded = false
                             onManageTags()
                         }
                         PlayerMoreAction(
-                            icon = Icons.Rounded.Subtitles,
+                            icon = rememberVectorPainter(Icons.Rounded.Subtitles),
                             label = appString(R.string.ui_player_floating_lyrics),
                             iconColor = itemIconColor,
                             checked = floatingLyricsControl.checked
@@ -515,7 +514,7 @@ internal fun PlayerMoreActions(
 
 @Composable
 private fun PlayerMoreAction(
-    icon: ImageVector,
+    icon: Painter,
     label: String,
     iconColor: Color,
     checked: Boolean? = null,

@@ -1615,9 +1615,11 @@ internal fun NowPlayingScreen(
                 showDivider = !(isLandscape && surfaceMode == NowPlayingSurfaceMode.PLAYER),
                 trailingActions = {
                     if (surfaceMode == NowPlayingSurfaceMode.LYRICS) {
+                        PlayerSleepTimerAction(onClick = onShowSleepTimer)
                         PlayerMoreActions(
                             onShowEqualizer = showEqualizerAction,
-                            onShowSleepTimer = onShowSleepTimer,
+                            onToggleSliceMode = viewModel::toggleSliceMode,
+                            sliceModeEnabled = sliceUiState.sliceModeEnabled,
                             onManageTags = manageTagsAction,
                             floatingLyricsControl = floatingLyricsControl,
                             accentColor = accentColor
@@ -1854,7 +1856,7 @@ internal fun NowPlayingScreen(
                             onManageTags = manageTagsAction,
                             floatingLyricsControl = floatingLyricsControl,
                             menuAccentColor = accentColor,
-                            sliceUiState = sliceUiState,
+                            sliceModeEnabled = sliceUiState.sliceModeEnabled,
                             modifier = Modifier.heightIn(min = landscapeLayoutMetrics.controlsHeight),
                             landscapeControls = true,
                             actionRowModifier = controlsMotion,
@@ -2035,7 +2037,7 @@ internal fun NowPlayingScreen(
                         onManageTags = manageTagsAction,
                         floatingLyricsControl = floatingLyricsControl,
                         menuAccentColor = accentColor,
-                        sliceUiState = sliceUiState,
+                        sliceModeEnabled = sliceUiState.sliceModeEnabled,
                         modifier = Modifier.heightIn(min = landscapeLayoutMetrics.controlsHeight),
                         landscapeControls = true,
                         compactLayout = true,
@@ -2500,7 +2502,7 @@ internal fun NowPlayingScreen(
                             onManageTags = manageTagsAction,
                             floatingLyricsControl = floatingLyricsControl,
                             menuAccentColor = accentColor,
-                            sliceUiState = sliceUiState,
+                            sliceModeEnabled = sliceUiState.sliceModeEnabled,
                             modifier = Modifier.padding(horizontal = portraitContentHorizontalPadding),
                             actionRowModifier = actionRowMotion,
                             coreControlsModifier = controlsMotion,
