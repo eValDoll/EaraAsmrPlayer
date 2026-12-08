@@ -56,9 +56,6 @@ internal fun PlayerSurfaceHeader(
     onShowEqualizer: () -> Unit,
     onShowQueue: (() -> Unit)? = null,
     onManualBindLyrics: (() -> Unit)? = null,
-    onOpenAlbumDetail: (() -> Unit)? = null,
-    onRefreshLyrics: (() -> Unit)? = null,
-    lyricsLoading: Boolean = false,
     navigationEnabled: Boolean,
     showTitle: Boolean = true,
     showDivider: Boolean = true,
@@ -107,35 +104,6 @@ internal fun PlayerSurfaceHeader(
             Spacer(modifier = Modifier.weight(1f))
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            val actionTint = colorScheme.onSurface.copy(alpha = if (navigationEnabled) 1f else 0.38f)
-            if (onOpenAlbumDetail != null) {
-                IconButton(onClick = onOpenAlbumDetail, enabled = navigationEnabled) {
-                    Icon(
-                        Icons.Rounded.Album,
-                        contentDescription = appString(R.string.ui_album_details),
-                        modifier = Modifier.size(if (isLandscape) 20.dp else 22.dp),
-                        tint = actionTint
-                    )
-                }
-            }
-            if (onRefreshLyrics != null) {
-                IconButton(onClick = onRefreshLyrics, enabled = navigationEnabled && !lyricsLoading) {
-                    if (lyricsLoading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            color = actionTint,
-                            strokeWidth = 2.dp
-                        )
-                    } else {
-                        Icon(
-                            Icons.Rounded.Refresh,
-                            contentDescription = appString(R.string.ui_refresh_lyrics),
-                            modifier = Modifier.size(if (isLandscape) 20.dp else 22.dp),
-                            tint = actionTint
-                        )
-                    }
-                }
-            }
             if (onManualBindLyrics != null) {
                 IconButton(onClick = onManualBindLyrics) {
                     Icon(
@@ -187,6 +155,23 @@ internal fun PlayerSurfaceHeader(
 }
 
 @Composable
+internal fun SubtitleReloadButton(isLoading: Boolean, onClick: () -> Unit) {
+    val tint = AsmrTheme.colorScheme.onSurface
+    IconButton(onClick = onClick, enabled = !isLoading, modifier = Modifier.size(36.dp)) {
+        if (isLoading) {
+            CircularProgressIndicator(modifier = Modifier.size(18.dp), color = tint, strokeWidth = 2.dp)
+        } else {
+            Icon(
+                Icons.Rounded.Refresh,
+                contentDescription = appString(R.string.ui_refresh_lyrics),
+                modifier = Modifier.size(20.dp),
+                tint = tint
+            )
+        }
+    }
+}
+
+@Composable
 internal fun NowPlayingLyricsSurface(
     isLandscape: Boolean,
     playbackPositionMs: Long,
@@ -197,6 +182,7 @@ internal fun NowPlayingLyricsSurface(
     onSeekTo: (Long) -> Unit,
     onTimelinePlay: ((Long) -> Unit)? = null,
     onAddLyrics: (() -> Unit)? = null,
+    onReloadLyrics: (() -> Unit)? = null,
     transparentTimelineControls: Boolean = false,
     interactionEnabled: Boolean = true,
     stableFocusAnchor: Boolean = false,
@@ -212,11 +198,15 @@ internal fun NowPlayingLyricsSurface(
         animationSpec = tween(durationMillis = if (contentVisible) 220 else 120),
         label = "nowPlayingLyricsSurfaceAlpha"
     )
+    if (!contentVisible && lyrics.isEmpty() && onReloadLyrics != null) {
+        Box(modifier = modifier, contentAlignment = Alignment.Center) {
+            SubtitleReloadButton(isLoading = true, onClick = onReloadLyrics)
+        }
+        return
+    }
     val effectiveInteractionEnabled = interactionEnabled && contentVisible
     BoxWithConstraints(
-        modifier = modifier.graphicsLayer {
-            alpha = surfaceAlpha
-        }
+        modifier = modifier.graphicsLayer { alpha = surfaceAlpha }
     ) {
         if (isLandscape) {
             HorizontalStereoSpectrum(
@@ -236,11 +226,17 @@ internal fun NowPlayingLyricsSurface(
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(
-                    text = appString(R.string.ui_no_lyrics_yet),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = playerSupportingTextColor(AsmrTheme.colorScheme.isDark)
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                    Text(
+                        text = appString(R.string.ui_no_lyrics_yet),
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = playerSupportingTextColor(AsmrTheme.colorScheme.isDark)
+                    )
+                    if (onReloadLyrics != null) {
+                        SubtitleReloadButton(isLoading = false, onClick = onReloadLyrics)
+                    }
+                }
                 if (onAddLyrics != null) {
                     Spacer(modifier = Modifier.height(14.dp))
                     TextButton(

@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -60,6 +61,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -758,6 +761,7 @@ private fun ListenTogetherAudienceLine(
 private fun LandscapePlayerIdentity(
     title: String,
     artistMeta: NowPlayingArtistMeta,
+    onOpenAlbumDetail: (() -> Unit)?,
     listenTogetherState: ListenTogetherUiState,
     accentColor: Color,
     pageEntranceSettled: Boolean,
@@ -788,17 +792,16 @@ private fun LandscapePlayerIdentity(
             contentAlignment = Alignment.CenterStart,
             pageEntranceSettled = pageEntranceSettled
         )
-        Text(
-            text = title.ifBlank { appString(R.string.ui_not_played) },
-            modifier = Modifier.fillMaxWidth(),
+        NowPlayingTrackTitle(
+            title = title,
+            onOpenAlbumDetail = onOpenAlbumDetail,
             style = MaterialTheme.typography.titleLarge.copy(
                 fontSize = typography.titleFontSizeSp.sp,
                 lineHeight = typography.titleLineHeightSp.sp,
                 fontWeight = FontWeight.SemiBold
             ),
             color = colorScheme.textPrimary,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
+            maxLines = 2
         )
         Text(
             text = artistSummary,
@@ -872,9 +875,53 @@ internal fun formatNowPlayingArtistSummary(artistMeta: NowPlayingArtistMeta): St
     formatArtistMetadata(artistMeta.circle, artistMeta.cvNames.joinToString(CvNameSeparator))
 
 @Composable
+private fun NowPlayingTrackTitle(
+    title: String,
+    onOpenAlbumDetail: (() -> Unit)?,
+    style: TextStyle,
+    color: Color,
+    maxLines: Int = 1,
+    centered: Boolean = false
+) {
+    val linkModifier = if (onOpenAlbumDetail != null) {
+        Modifier.clickable(
+            onClickLabel = appString(R.string.ui_album_details),
+            role = Role.Button,
+            onClick = onOpenAlbumDetail
+        )
+    } else {
+        Modifier
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().then(linkModifier),
+        horizontalArrangement = if (centered) Arrangement.Center else Arrangement.Start,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title.ifBlank { appString(R.string.ui_not_played) },
+            modifier = Modifier.weight(1f, fill = false),
+            style = style,
+            color = color,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = if (centered) TextAlign.Center else TextAlign.Start
+        )
+        if (onOpenAlbumDetail != null) {
+            Icon(
+                Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                modifier = Modifier.padding(start = 2.dp).size(16.dp),
+                tint = color
+            )
+        }
+    }
+}
+
+@Composable
 private fun ClassicPlayerIdentity(
     title: String,
     artistMeta: NowPlayingArtistMeta,
+    onOpenAlbumDetail: (() -> Unit)?,
     compactLayout: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -906,9 +953,9 @@ private fun ClassicPlayerIdentity(
             alignment = Alignment.CenterVertically
         )
     ) {
-        Text(
-            text = title.ifBlank { appString(R.string.ui_not_played) },
-            modifier = Modifier.fillMaxWidth(),
+        NowPlayingTrackTitle(
+            title = title,
+            onOpenAlbumDetail = onOpenAlbumDetail,
             style = MaterialTheme.typography.titleMedium.copy(
                 fontWeight = FontWeight.SemiBold,
                 fontSize = if (compactLayout) 13.sp else 18.sp,
@@ -916,9 +963,7 @@ private fun ClassicPlayerIdentity(
                 shadow = textShadow
             ),
             color = colorScheme.textPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center
+            centered = true
         )
         val artistSummary = remember(artistMeta) { formatNowPlayingArtistSummary(artistMeta) }
         if (artistSummary.isNotBlank()) {
@@ -944,6 +989,7 @@ private fun ClassicPlayerIdentity(
 private fun ExpandedPlayerIdentityOverlay(
     title: String,
     artistMeta: NowPlayingArtistMeta,
+    onOpenAlbumDetail: (() -> Unit)?,
     listenTogetherState: ListenTogetherUiState,
     pageEntranceSettled: Boolean,
     modifier: Modifier = Modifier
@@ -985,18 +1031,16 @@ private fun ExpandedPlayerIdentityOverlay(
                 textShadow = overlayShadow,
                 pageEntranceSettled = pageEntranceSettled
             )
-            Text(
-                text = title.ifBlank { appString(R.string.ui_not_played) },
-                modifier = Modifier.fillMaxWidth(),
+            NowPlayingTrackTitle(
+                title = title,
+                onOpenAlbumDetail = onOpenAlbumDetail,
                 style = MaterialTheme.typography.titleSmall.copy(
                     fontWeight = FontWeight.SemiBold,
                     lineHeight = 18.sp,
                     shadow = overlayShadow
                 ),
                 color = Color.White.copy(alpha = 0.86f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center
+                centered = true
             )
             if (artistSummary.isNotBlank()) {
                 Text(
@@ -1407,16 +1451,19 @@ internal fun NowPlayingScreen(
         pendingAlbumDestination?.let { latestOnOpenAlbumDetail.value(it) }
         latestOnBack.value()
     }
-    val openAlbumAction = albumDestination?.takeIf { surfaceMode == NowPlayingSurfaceMode.PLAYER }?.let { target ->
+    val openAlbumAction = albumDestination?.takeIf { !pendingRouteExit && surfaceMode == NowPlayingSurfaceMode.PLAYER }?.let { target ->
         {
             pendingAlbumDestination = target
             requestClose()
         }
     }
     val refreshLyricsAction = remember(lyricsViewModel) { lyricsViewModel::refreshCurrentLyrics }
-    val showRefreshLyrics = hasLyricsTarget && !isVideo
-    val canRefreshLyrics = showRefreshLyrics && !pendingRouteExit && !lyricsState.isLoading
-    val refreshLyricsGesture = if (canRefreshLyrics) Modifier.subtitleRefreshGesture(refreshLyricsAction) else Modifier
+    val reloadLyricsAction = refreshLyricsAction.takeIf { hasLyricsTarget && !isVideo && !pendingRouteExit }
+    val refreshLyricsGesture = if (reloadLyricsAction != null && !lyricsState.isLoading) {
+        Modifier.subtitleRefreshGesture(reloadLyricsAction)
+    } else {
+        Modifier
+    }
 
     val showLyricsSurface = remember(isVideo) {
         {
@@ -1588,9 +1635,6 @@ internal fun NowPlayingScreen(
                 onShowEqualizer = { showEqualizer = true },
                 onShowQueue = if (surfaceMode == NowPlayingSurfaceMode.PLAYER && isLandscape && isVideo) onShowQueue else null,
                 onManualBindLyrics = if (surfaceMode == NowPlayingSurfaceMode.LYRICS) openManualLyricsAction else null,
-                onOpenAlbumDetail = openAlbumAction,
-                onRefreshLyrics = refreshLyricsAction.takeIf { showRefreshLyrics },
-                lyricsLoading = lyricsState.isLoading,
                 navigationEnabled = !pendingRouteExit,
                 showTitle = showSharedHeaderTitle,
                 showDivider = !(isLandscape && surfaceMode == NowPlayingSurfaceMode.PLAYER),
@@ -1760,6 +1804,7 @@ internal fun NowPlayingScreen(
                         LandscapePlayerIdentity(
                             title = playerHeaderTitle,
                             artistMeta = playerArtistMeta,
+                            onOpenAlbumDetail = openAlbumAction,
                             listenTogetherState = listenTogetherUiState,
                             accentColor = playerAccentColor,
                             pageEntranceSettled = pageEntranceSettled,
@@ -1789,6 +1834,8 @@ internal fun NowPlayingScreen(
                                         lyrics = lyricsState.lyrics,
                                         currentPosition = progress.positionMs,
                                         onOpenLyrics = showLyricsSurface,
+                                        onReloadLyrics = reloadLyricsAction,
+                                        lyricsLoading = lyricsState.isLoading,
                                         colors = lyricColors,
                                         interactionEnabled = !lyricsState.isLoading,
                                         highlightFontSizeSp = nowPlayingLyricsSettings.highlightFontSizeSp,
@@ -1939,6 +1986,7 @@ internal fun NowPlayingScreen(
                     LandscapePlayerIdentity(
                         title = playerHeaderTitle,
                         artistMeta = playerArtistMeta,
+                        onOpenAlbumDetail = openAlbumAction,
                         listenTogetherState = listenTogetherUiState,
                         accentColor = playerAccentColor,
                         pageEntranceSettled = pageEntranceSettled,
@@ -1968,6 +2016,8 @@ internal fun NowPlayingScreen(
                                     lyrics = lyricsState.lyrics,
                                     currentPosition = progress.positionMs,
                                     onOpenLyrics = showLyricsSurface,
+                                    onReloadLyrics = reloadLyricsAction,
+                                    lyricsLoading = lyricsState.isLoading,
                                     colors = lyricColors,
                                     interactionEnabled = !lyricsState.isLoading,
                                     highlightFontSizeSp = nowPlayingLyricsSettings.highlightFontSizeSp,
@@ -2312,6 +2362,7 @@ internal fun NowPlayingScreen(
                                         ExpandedPlayerIdentityOverlay(
                                             title = playerHeaderTitle,
                                             artistMeta = playerArtistMeta,
+                                            onOpenAlbumDetail = openAlbumAction.takeIf { expandedHomeLayout && homeLayoutSettled },
                                             listenTogetherState = listenTogetherUiState,
                                             pageEntranceSettled = pageEntranceSettled,
                                             modifier = Modifier
@@ -2325,6 +2376,7 @@ internal fun NowPlayingScreen(
                             ClassicPlayerIdentity(
                                 title = playerHeaderTitle,
                                 artistMeta = playerArtistMeta,
+                                onOpenAlbumDetail = openAlbumAction.takeIf { !expandedHomeLayout && homeLayoutSettled },
                                 compactLayout = portraitLayoutMetrics.compact,
                                 modifier = portraitContentWidthModifier
                                     .height(classicTrackInfoHeight)
@@ -2360,6 +2412,7 @@ internal fun NowPlayingScreen(
                                                         viewModel.play()
                                                     },
                                                     onAddLyrics = openManualLyricsAction,
+                                                    onReloadLyrics = reloadLyricsAction.takeIf { lyricsExpandedInteractionEnabled },
                                                     transparentTimelineControls = true,
                                                     interactionEnabled = lyricsExpandedInteractionEnabled,
                                                     stableFocusAnchor = true,
@@ -2387,6 +2440,8 @@ internal fun NowPlayingScreen(
                                                     lyrics = lyricsState.lyrics,
                                                     currentPosition = progress.positionMs,
                                                     onOpenLyrics = showLyricsSurface,
+                                                    onReloadLyrics = reloadLyricsAction.takeIf { lyricsClassicInteractionEnabled },
+                                                    lyricsLoading = lyricsState.isLoading,
                                                     colors = lyricColors,
                                                     interactionEnabled = lyricsClassicInteractionEnabled,
                                                     highlightFontSizeSp = nowPlayingLyricsSettings.highlightFontSizeSp,
@@ -2508,6 +2563,7 @@ internal fun NowPlayingScreen(
                             viewModel.play()
                         },
                         onAddLyrics = openManualLyricsAction,
+                        onReloadLyrics = reloadLyricsAction,
                         transparentTimelineControls = true,
                         contentKey = lyricsState.contentKey,
                         contentVisible = !lyricsState.isLoading,

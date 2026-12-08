@@ -9,8 +9,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import com.asmr.player.data.settings.LyricsPageSettings
@@ -34,9 +37,11 @@ class PlayerSupportingTextTest {
     val compose = createEaraComposeRule()
 
     @Test
-    fun noLyricsText_usesSameNeutralColorInPreviewAndExpandedLayouts() {
+    fun emptyLyricsShowsNeutralTextAndReloadsInBothLayouts() {
         val surfaceCase = mutableStateOf(surfaceCases.first())
         val expanded = mutableStateOf(false)
+        var reloads = 0
+        var lyricPageOpens = 0
         compose.setContent {
             PlayerTextTheme(surfaceCase.value) {
                 val colors = rememberLyricReadableColors(accentColor = AsmrTheme.colorScheme.primary)
@@ -50,13 +55,15 @@ class PlayerSupportingTextTest {
                             spectrumColor = Color.Magenta,
                             lyricsPageSettings = LyricsPageSettings(),
                             onSeekTo = {},
+                            onReloadLyrics = { reloads++ },
                         )
                     } else {
                         NowPlayingLyricsPreview(
                             lyrics = emptyList(),
                             currentPosition = 0L,
-                            onOpenLyrics = {},
+                            onOpenLyrics = { lyricPageOpens++ },
                             colors = colors,
+                            onReloadLyrics = { reloads++ },
                             emptyText = "暂无歌词",
                         )
                     }
@@ -72,6 +79,14 @@ class PlayerSupportingTextTest {
                 }
                 assertTextColor("暂无歌词", case.expectedTextColor)
             }
+        }
+        listOf(false, true).forEach { useExpandedLayout ->
+            compose.runOnIdle { expanded.value = useExpandedLayout }
+            compose.onNodeWithContentDescription("重新加载字幕").performTouchInput { click() }
+        }
+        compose.runOnIdle {
+            assertEquals(2, reloads)
+            assertEquals(0, lyricPageOpens)
         }
     }
 

@@ -588,6 +588,8 @@ internal fun NowPlayingLyricsPreview(
     currentPosition: Long,
     onOpenLyrics: () -> Unit,
     colors: LyricReadableColors,
+    onReloadLyrics: (() -> Unit)? = null,
+    lyricsLoading: Boolean = false,
     interactionEnabled: Boolean = true,
     highlightFontSizeSp: Float = 24f,
     multilineEnabled: Boolean = false,
@@ -675,6 +677,36 @@ internal fun NowPlayingLyricsPreview(
         lineHeight = currentLineHeight,
         fontWeight = currentFontWeight
     )
+    if (lyrics.isEmpty() && onReloadLyrics != null) {
+        val topPaddingPx = with(LocalDensity.current) { contentTopPadding.toPx() }
+        Box(
+            modifier = modifier
+                .then(
+                    if (onCurrentLineAnchorChanged != null) {
+                        Modifier.onGloballyPositioned { onCurrentLineAnchorChanged(it.boundsInRoot().top + topPaddingPx) }
+                    } else Modifier
+                )
+                .clickable(enabled = interactionEnabled && !lyricsLoading, onClick = onOpenLyrics)
+                .padding(top = contentTopPadding),
+            contentAlignment = if (centered) Alignment.TopCenter else Alignment.TopStart
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (!lyricsLoading) {
+                    Text(
+                        text = emptyText,
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = currentStyle,
+                        color = previewColors.activeText,
+                        textAlign = textAlign,
+                        maxLines = currentMaxLines,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                SubtitleReloadButton(isLoading = lyricsLoading, onClick = onReloadLyrics)
+            }
+        }
+        return
+    }
     if (multilineEnabled) {
         NowPlayingMultilineLyrics(
             text = sourceContent.current,
