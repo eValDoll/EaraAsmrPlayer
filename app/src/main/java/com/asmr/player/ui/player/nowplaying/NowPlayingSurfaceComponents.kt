@@ -129,32 +129,22 @@ internal fun PlayerSurfaceHeader(
 
 @Composable
 internal fun SubtitleReloadButton(isLoading: Boolean, onClick: () -> Unit) {
-    val colors = AsmrTheme.colorScheme
-    OutlinedButton(
+    val tint = AsmrTheme.colorScheme.onSurface
+    IconButton(
         onClick = onClick,
         enabled = !isLoading,
-        modifier = Modifier.height(36.dp),
-        shape = RoundedCornerShape(10.dp),
-        contentPadding = PaddingValues(horizontal = 12.dp),
-        border = BorderStroke(1.dp, colors.onSurface.copy(alpha = if (isLoading) 0.18f else 0.28f)),
-        colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = colors.onSurface.copy(alpha = 0.10f),
-            contentColor = colors.onSurface,
-            disabledContainerColor = colors.onSurface.copy(alpha = 0.12f),
-            disabledContentColor = colors.onSurface
-        )
+        modifier = Modifier.size(40.dp)
     ) {
         if (isLoading) {
-            CircularProgressIndicator(modifier = Modifier.size(16.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
+            CircularProgressIndicator(modifier = Modifier.size(18.dp), color = tint, strokeWidth = 2.dp)
         } else {
             Icon(
                 Icons.Rounded.Refresh,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp)
+                contentDescription = appString(R.string.ui_refresh_lyrics),
+                modifier = Modifier.size(22.dp),
+                tint = tint
             )
         }
-        Spacer(Modifier.width(6.dp))
-        Text(appString(R.string.ui_refresh_lyrics), maxLines = 1)
     }
 }
 

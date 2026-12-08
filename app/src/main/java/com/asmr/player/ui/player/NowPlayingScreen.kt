@@ -1395,9 +1395,10 @@ internal fun NowPlayingScreen(
             routeTransition.currentState && routeTransition.targetState && !routeTransition.isRunning
         }
     }
-    val requestClose = remember(pendingRouteExit, currentMotionLayout) {
-        {
+    val requestClose: (PlayerAlbumDestination?) -> Unit = remember(currentMotionLayout) {
+        { destination ->
             if (!pendingRouteExit) {
+                pendingAlbumDestination = destination
                 exitMotionLayout = currentMotionLayout
                 pendingRouteExit = true
                 latestOnRouteExitStarted.value(
@@ -1419,11 +1420,8 @@ internal fun NowPlayingScreen(
         pendingAlbumDestination?.let { latestOnOpenAlbumDetail.value(it) }
         latestOnBack.value()
     }
-    val openAlbumAction = albumDestination?.takeIf { !pendingRouteExit && surfaceMode == NowPlayingSurfaceMode.PLAYER }?.let { target ->
-        {
-            pendingAlbumDestination = target
-            requestClose()
-        }
+    val openAlbumAction = (pendingAlbumDestination ?: albumDestination)?.let { destination ->
+        { requestClose(destination) }
     }
     val showEqualizerAction = { showEqualizer = true }
     val manageTagsAction = {
@@ -1433,9 +1431,11 @@ internal fun NowPlayingScreen(
             tagViewModel.openForMediaId(item?.mediaId.orEmpty(), metadata?.title?.toString().orEmpty())
         }
     }
-    val refreshLyricsAction = remember(lyricsViewModel) { lyricsViewModel::refreshCurrentLyrics }
-    val reloadLyricsAction = refreshLyricsAction.takeIf { hasLyricsTarget && !isVideo && !pendingRouteExit }
-    val refreshLyricsGesture = if (reloadLyricsAction != null && !lyricsState.isLoading) {
+    val refreshLyricsAction = remember(lyricsViewModel) {
+        { if (!pendingRouteExit) lyricsViewModel.refreshCurrentLyrics() }
+    }
+    val reloadLyricsAction = refreshLyricsAction.takeIf { hasLyricsTarget && !isVideo }
+    val refreshLyricsGesture = if (reloadLyricsAction != null && !lyricsState.isLoading && !pendingRouteExit) {
         Modifier.subtitleRefreshGesture(reloadLyricsAction)
     } else {
         Modifier
@@ -1469,7 +1469,7 @@ internal fun NowPlayingScreen(
         if (surfaceMode == NowPlayingSurfaceMode.LYRICS) {
             surfaceMode = NowPlayingSurfaceMode.PLAYER
         } else {
-            requestClose()
+            requestClose(null)
         }
     }
 
