@@ -44,13 +44,13 @@ class PlaybackControlsLayoutTest {
                     PlaybackControlsLayout(
                         landscapeControls = true,
                         compactLayout = false,
-                        actionButtonCount = 6,
+                        actionButtonCount = 5,
                         actionButtonSize = 48.dp,
                         coreButtonSize = 52.dp,
                         playButtonSize = 76.dp,
                         modifier = Modifier.heightIn(min = 80.dp),
                         actions = { buttonSize ->
-                            repeat(6) { index ->
+                            repeat(5) { index ->
                                 IconButton(onClick = {}, modifier = Modifier.size(buttonSize).testTag("action$index")) {}
                             }
                         },
@@ -64,7 +64,7 @@ class PlaybackControlsLayoutTest {
             }
         }
         // 覆盖大平板、1024dp 全屏右栏、2/3 分屏右栏及最小可用宽度，并返回大窗口。
-        for (availableWidth in listOf(700.dp, 648.dp, 640.dp, 506.dp, 480.dp, 311.dp, 284.dp, 700.dp)) {
+        for (availableWidth in listOf(640.dp, 596.dp, 506.dp, 480.dp, 311.dp, 284.dp, 640.dp)) {
             composeRule.runOnIdle { width.value = availableWidth }
             val pane = composeRule.onNodeWithTag("pane").assertWidthIsEqualTo(availableWidth).fetchSemanticsNode().boundsInRoot
             for (index in 0..4) {
@@ -74,32 +74,32 @@ class PlaybackControlsLayoutTest {
                 assertTrue(bounds.left >= pane.left && bounds.right <= pane.right + 1f)
             }
             val actionSize = with(composeRule.density) {
-                minOf(48.dp, (availableWidth.roundToPx() / 6).toDp())
+                minOf(48.dp, (availableWidth.roundToPx() / 5).toDp())
             }
-            for (index in 0..5) {
+            for (index in 0..4) {
                 composeRule.onNodeWithTag("action$index").assertIsDisplayed().assertWidthIsEqualTo(actionSize)
             }
             val actions = composeRule.onNodeWithTag("action0").fetchSemanticsNode().boundsInRoot
             val play = composeRule.onNodeWithTag("core2").fetchSemanticsNode().boundsInRoot
-            if (availableWidth < 648.dp) assertTrue("width=$availableWidth actions=$actions play=$play", actions.bottom < play.top)
+            if (availableWidth < 596.dp) assertTrue("width=$availableWidth actions=$actions play=$play", actions.bottom < play.top)
             else assertTrue("width=$availableWidth pane=$pane actions=$actions play=$play", kotlin.math.abs(actions.center.y - play.center.y) <= 1f)
         }
     }
 
     @Test
-    fun sixActionsFitInNarrowPortraitPane() {
+    fun fiveActionsFitInNarrowPortraitPane() {
         composeRule.setContent {
             AsmrPlayerTheme {
-                Box(Modifier.width(272.dp).testTag("pane")) {
+                Box(Modifier.width(232.dp).testTag("pane")) {
                     PlaybackControlsLayout(
                         landscapeControls = false,
                         compactLayout = false,
-                        actionButtonCount = 6,
+                        actionButtonCount = 5,
                         actionButtonSize = 48.dp,
                         coreButtonSize = 48.dp,
                         playButtonSize = 72.dp,
                         actions = { buttonSize ->
-                            repeat(6) { index ->
+                            repeat(5) { index ->
                                 IconButton(onClick = {}, modifier = Modifier.size(buttonSize).testTag("action$index")) {}
                             }
                         },
@@ -111,7 +111,7 @@ class PlaybackControlsLayoutTest {
 
         val pane = composeRule.onNodeWithTag("pane").getUnclippedBoundsInRoot()
         val rounding = with(composeRule.density) { 1.toDp() }
-        repeat(6) { index ->
+        repeat(5) { index ->
             val bounds = composeRule.onNodeWithTag("action$index").assertIsDisplayed().getUnclippedBoundsInRoot()
             assertTrue(
                 "action=$index bounds=$bounds pane=$pane",

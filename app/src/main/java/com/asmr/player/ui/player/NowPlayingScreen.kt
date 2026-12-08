@@ -1616,15 +1616,15 @@ internal fun NowPlayingScreen(
                 trailingActions = {
                     if (surfaceMode == NowPlayingSurfaceMode.LYRICS) {
                         PlayerSleepTimerAction(onClick = onShowSleepTimer)
-                        PlayerMoreActions(
-                            onShowEqualizer = showEqualizerAction,
-                            onToggleSliceMode = viewModel::toggleSliceMode,
-                            sliceModeEnabled = sliceUiState.sliceModeEnabled,
-                            onManageTags = manageTagsAction,
-                            floatingLyricsControl = floatingLyricsControl,
-                            accentColor = accentColor
-                        )
                     }
+                    PlayerMoreActions(
+                        onShowEqualizer = showEqualizerAction,
+                        onToggleSliceMode = viewModel::toggleSliceMode,
+                        sliceModeEnabled = sliceUiState.sliceModeEnabled,
+                        onManageTags = manageTagsAction,
+                        floatingLyricsControl = floatingLyricsControl,
+                        accentColor = accentColor
+                    )
                 },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1851,12 +1851,7 @@ internal fun NowPlayingScreen(
                             },
                             onShowQueue = onShowQueue,
                             onOpenAlbumDetail = openAlbumAction,
-                            onShowEqualizer = showEqualizerAction,
                             onShowSleepTimer = onShowSleepTimer,
-                            onManageTags = manageTagsAction,
-                            floatingLyricsControl = floatingLyricsControl,
-                            menuAccentColor = accentColor,
-                            sliceModeEnabled = sliceUiState.sliceModeEnabled,
                             modifier = Modifier.heightIn(min = landscapeLayoutMetrics.controlsHeight),
                             landscapeControls = true,
                             actionRowModifier = controlsMotion,
@@ -2032,12 +2027,7 @@ internal fun NowPlayingScreen(
                         },
                         onShowQueue = onShowQueue,
                         onOpenAlbumDetail = openAlbumAction,
-                        onShowEqualizer = showEqualizerAction,
                         onShowSleepTimer = onShowSleepTimer,
-                        onManageTags = manageTagsAction,
-                        floatingLyricsControl = floatingLyricsControl,
-                        menuAccentColor = accentColor,
-                        sliceModeEnabled = sliceUiState.sliceModeEnabled,
                         modifier = Modifier.heightIn(min = landscapeLayoutMetrics.controlsHeight),
                         landscapeControls = true,
                         compactLayout = true,
@@ -2497,12 +2487,7 @@ internal fun NowPlayingScreen(
                             },
                             onShowQueue = onShowQueue,
                             onOpenAlbumDetail = openAlbumAction,
-                            onShowEqualizer = showEqualizerAction,
                             onShowSleepTimer = onShowSleepTimer,
-                            onManageTags = manageTagsAction,
-                            floatingLyricsControl = floatingLyricsControl,
-                            menuAccentColor = accentColor,
-                            sliceModeEnabled = sliceUiState.sliceModeEnabled,
                             modifier = Modifier.padding(horizontal = portraitContentHorizontalPadding),
                             actionRowModifier = actionRowMotion,
                             coreControlsModifier = controlsMotion,

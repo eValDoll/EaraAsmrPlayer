@@ -3271,7 +3271,8 @@ fun MainContainer(
                         if (!alreadyShowingAlbum) {
                             navigator.openAlbumDetail(
                                 albumId = target.albumId,
-                                rj = target.workNo.takeIf { target.albumId == null }
+                                rj = target.workNo.takeIf { target.albumId == null },
+                                stacked = isAlbumDetailRoute(entry?.destination?.route)
                             )
                         }
                     },

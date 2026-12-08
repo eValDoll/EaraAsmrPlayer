@@ -70,12 +70,7 @@ internal fun PlaybackControls(
     onShowPlaylistPicker: () -> Unit,
     onShowQueue: () -> Unit,
     onOpenAlbumDetail: (() -> Unit)?,
-    onShowEqualizer: () -> Unit,
     onShowSleepTimer: () -> Unit,
-    onManageTags: () -> Unit,
-    floatingLyricsControl: FloatingLyricsControl,
-    menuAccentColor: Color,
-    sliceModeEnabled: Boolean,
     modifier: Modifier = Modifier,
     bottomPadding: Dp = 0.dp,
     actionRowModifier: Modifier = Modifier,
@@ -141,7 +136,7 @@ internal fun PlaybackControls(
         modifier = modifier.padding(bottom = bottomPadding),
         landscapeControls = landscapeControls,
         compactLayout = compactLayout,
-        actionButtonCount = if (onOpenAlbumDetail == null) 5 else 6,
+        actionButtonCount = if (onOpenAlbumDetail == null) 4 else 5,
         actionButtonSize = actionButtonSize,
         coreButtonSize = coreButtonSize,
         playButtonSize = playButtonSize,
@@ -154,12 +149,7 @@ internal fun PlaybackControls(
                 onShowPlaylistPicker = onShowPlaylistPicker,
                 onShowQueue = onShowQueue,
                 onOpenAlbumDetail = onOpenAlbumDetail,
-                onShowEqualizer = onShowEqualizer,
                 onShowSleepTimer = onShowSleepTimer,
-                onManageTags = onManageTags,
-                floatingLyricsControl = floatingLyricsControl,
-                menuAccentColor = menuAccentColor,
-                sliceModeEnabled = sliceModeEnabled,
                 actionButtonSize = fittedActionButtonSize,
                 actionIconSize = actionIconSize,
                 contentColor = contentColor,
@@ -312,12 +302,7 @@ private fun PlaybackActionButtons(
     onShowPlaylistPicker: () -> Unit,
     onShowQueue: () -> Unit,
     onOpenAlbumDetail: (() -> Unit)?,
-    onShowEqualizer: () -> Unit,
     onShowSleepTimer: () -> Unit,
-    onManageTags: () -> Unit,
-    floatingLyricsControl: FloatingLyricsControl,
-    menuAccentColor: Color,
-    sliceModeEnabled: Boolean,
     actionButtonSize: Dp,
     actionIconSize: Dp,
     contentColor: Color
@@ -382,18 +367,6 @@ private fun PlaybackActionButtons(
         iconSize = actionIconSize,
         iconColor = contentColor
     )
-
-    PlayerMoreActions(
-        onShowEqualizer = onShowEqualizer,
-        onToggleSliceMode = viewModel::toggleSliceMode,
-        sliceModeEnabled = sliceModeEnabled,
-        onManageTags = onManageTags,
-        floatingLyricsControl = floatingLyricsControl,
-        buttonSize = actionButtonSize,
-        iconSize = actionIconSize,
-        iconColor = contentColor,
-        accentColor = menuAccentColor
-    )
 }
 
 @Composable
@@ -424,9 +397,6 @@ internal fun PlayerMoreActions(
     sliceModeEnabled: Boolean,
     onManageTags: () -> Unit,
     floatingLyricsControl: FloatingLyricsControl,
-    buttonSize: Dp = 48.dp,
-    iconSize: Dp = 24.dp,
-    iconColor: Color = AsmrTheme.colorScheme.onSurface,
     accentColor: Color = AsmrTheme.colorScheme.primaryStrong
 ) {
     val colors = AsmrTheme.colorScheme
@@ -443,12 +413,12 @@ internal fun PlayerMoreActions(
     }
     var expanded by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { expanded = !expanded }, modifier = Modifier.size(buttonSize)) {
+        IconButton(onClick = { expanded = !expanded }) {
             Icon(
                 Icons.Rounded.MoreHoriz,
                 contentDescription = appString(R.string.ui_more_actions),
-                tint = iconColor.copy(alpha = if (expanded) 1f else 0.8f),
-                modifier = Modifier.size(iconSize)
+                tint = colors.onSurface.copy(alpha = if (expanded) 1f else 0.8f),
+                modifier = Modifier.size(24.dp)
             )
         }
         if (expanded) {
