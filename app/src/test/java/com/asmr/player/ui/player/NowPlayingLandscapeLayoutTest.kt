@@ -110,9 +110,10 @@ class NowPlayingLandscapeLayoutTest {
         assertEquals(
             3.5f,
             phoneLandscapeCoreButtonSpacing(
-                availableWidth = 366.dp,
+                availableWidth = 450.dp,
                 actionButtonSize = 40.dp,
                 actionSpacing = 2.dp,
+                actionButtonCount = 5,
                 coreButtonSize = 40.dp,
                 playButtonSize = 68.dp
             ).value,
@@ -121,9 +122,10 @@ class NowPlayingLandscapeLayoutTest {
         assertEquals(
             18.dp,
             phoneLandscapeCoreButtonSpacing(
-                availableWidth = 500.dp,
+                availableWidth = 584.dp,
                 actionButtonSize = 40.dp,
                 actionSpacing = 2.dp,
+                actionButtonCount = 5,
                 coreButtonSize = 40.dp,
                 playButtonSize = 68.dp
             )

@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -760,7 +759,6 @@ private fun ListenTogetherAudienceLine(
 private fun LandscapePlayerIdentity(
     title: String,
     artistMeta: NowPlayingArtistMeta,
-    onOpenAlbumDetail: (() -> Unit)?,
     listenTogetherState: ListenTogetherUiState,
     accentColor: Color,
     pageEntranceSettled: Boolean,
@@ -793,7 +791,6 @@ private fun LandscapePlayerIdentity(
         )
         NowPlayingTrackTitle(
             title = title,
-            onOpenAlbumDetail = onOpenAlbumDetail,
             style = MaterialTheme.typography.titleLarge.copy(
                 fontSize = typography.titleFontSizeSp.sp,
                 lineHeight = typography.titleLineHeightSp.sp,
@@ -876,48 +873,26 @@ internal fun formatNowPlayingArtistSummary(artistMeta: NowPlayingArtistMeta): St
 @Composable
 private fun NowPlayingTrackTitle(
     title: String,
-    onOpenAlbumDetail: (() -> Unit)?,
     style: TextStyle,
     color: Color,
     maxLines: Int = 1,
     centered: Boolean = false
 ) {
-    Row(
+    Text(
+        text = title.ifBlank { appString(R.string.ui_not_played) },
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(
-            10.dp,
-            if (centered) Alignment.CenterHorizontally else Alignment.Start
-        ),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = title.ifBlank { appString(R.string.ui_not_played) },
-            modifier = Modifier.weight(1f, fill = false),
-            style = style,
-            color = color,
-            maxLines = maxLines,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = if (centered) TextAlign.Center else TextAlign.Start
-        )
-        if (onOpenAlbumDetail != null) {
-            NowPlayingActionButton(onClick = onOpenAlbumDetail) {
-                Text(appString(R.string.ui_album_details), maxLines = 1)
-                Spacer(Modifier.width(2.dp))
-                Icon(
-                    Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        }
-    }
+        style = style,
+        color = color,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+        textAlign = if (centered) TextAlign.Center else TextAlign.Start
+    )
 }
 
 @Composable
 private fun ClassicPlayerIdentity(
     title: String,
     artistMeta: NowPlayingArtistMeta,
-    onOpenAlbumDetail: (() -> Unit)?,
     compactLayout: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -951,7 +926,6 @@ private fun ClassicPlayerIdentity(
     ) {
         NowPlayingTrackTitle(
             title = title,
-            onOpenAlbumDetail = onOpenAlbumDetail,
             style = MaterialTheme.typography.titleMedium.copy(
                 fontWeight = FontWeight.SemiBold,
                 fontSize = if (compactLayout) 13.sp else 18.sp,
@@ -985,7 +959,6 @@ private fun ClassicPlayerIdentity(
 private fun ExpandedPlayerIdentityOverlay(
     title: String,
     artistMeta: NowPlayingArtistMeta,
-    onOpenAlbumDetail: (() -> Unit)?,
     listenTogetherState: ListenTogetherUiState,
     pageEntranceSettled: Boolean,
     modifier: Modifier = Modifier
@@ -1029,7 +1002,6 @@ private fun ExpandedPlayerIdentityOverlay(
             )
             NowPlayingTrackTitle(
                 title = title,
-                onOpenAlbumDetail = onOpenAlbumDetail,
                 style = MaterialTheme.typography.titleSmall.copy(
                     fontWeight = FontWeight.SemiBold,
                     lineHeight = 18.sp,
@@ -1453,6 +1425,14 @@ internal fun NowPlayingScreen(
             requestClose()
         }
     }
+    val showEqualizerAction = { showEqualizer = true }
+    val manageTagsAction = {
+        if (item.isOnlineMedia()) {
+            viewModel.showOnlineTagManageUnsupported()
+        } else {
+            tagViewModel.openForMediaId(item?.mediaId.orEmpty(), metadata?.title?.toString().orEmpty())
+        }
+    }
     val refreshLyricsAction = remember(lyricsViewModel) { lyricsViewModel::refreshCurrentLyrics }
     val reloadLyricsAction = refreshLyricsAction.takeIf { hasLyricsTarget && !isVideo && !pendingRouteExit }
     val refreshLyricsGesture = if (reloadLyricsAction != null && !lyricsState.isLoading) {
@@ -1627,13 +1607,19 @@ internal fun NowPlayingScreen(
                 title = sharedHeaderTitle,
                 isLandscape = isLandscape,
                 onNavigateUp = handleNavigateUp,
-                onShowSleepTimer = onShowSleepTimer,
-                onShowEqualizer = { showEqualizer = true },
-                onShowQueue = if (surfaceMode == NowPlayingSurfaceMode.PLAYER && isLandscape && isVideo) onShowQueue else null,
                 onManualBindLyrics = if (surfaceMode == NowPlayingSurfaceMode.LYRICS) openManualLyricsAction else null,
                 navigationEnabled = !pendingRouteExit,
                 showTitle = showSharedHeaderTitle,
                 showDivider = !(isLandscape && surfaceMode == NowPlayingSurfaceMode.PLAYER),
+                trailingActions = {
+                    if (surfaceMode == NowPlayingSurfaceMode.LYRICS) {
+                        PlayerMoreActions(
+                            onShowEqualizer = showEqualizerAction,
+                            onShowSleepTimer = onShowSleepTimer,
+                            onManageTags = manageTagsAction
+                        )
+                    }
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = sharedHeaderHorizontalPadding)
@@ -1800,7 +1786,6 @@ internal fun NowPlayingScreen(
                         LandscapePlayerIdentity(
                             title = playerHeaderTitle,
                             artistMeta = playerArtistMeta,
-                            onOpenAlbumDetail = openAlbumAction,
                             listenTogetherState = listenTogetherUiState,
                             accentColor = playerAccentColor,
                             pageEntranceSettled = pageEntranceSettled,
@@ -1859,14 +1844,12 @@ internal fun NowPlayingScreen(
                                 onOpenPlaylistPicker(current)
                             },
                             onShowQueue = onShowQueue,
-                            onManageTags = {
-                                val mediaId = item?.mediaId.orEmpty()
-                                val fallback = metadata?.title?.toString().orEmpty()
-                                tagViewModel.openForMediaId(mediaId, fallback)
-                            },
+                            onOpenAlbumDetail = openAlbumAction,
+                            onShowEqualizer = showEqualizerAction,
+                            onShowSleepTimer = onShowSleepTimer,
+                            onManageTags = manageTagsAction,
                             sliceUiState = sliceUiState,
                             modifier = Modifier.heightIn(min = landscapeLayoutMetrics.controlsHeight),
-                            showActionRow = !isVideo,
                             landscapeControls = true,
                             actionRowModifier = controlsMotion,
                             coreControlsModifier = controlsMotion,
@@ -1982,7 +1965,6 @@ internal fun NowPlayingScreen(
                     LandscapePlayerIdentity(
                         title = playerHeaderTitle,
                         artistMeta = playerArtistMeta,
-                        onOpenAlbumDetail = openAlbumAction,
                         listenTogetherState = listenTogetherUiState,
                         accentColor = playerAccentColor,
                         pageEntranceSettled = pageEntranceSettled,
@@ -2041,14 +2023,12 @@ internal fun NowPlayingScreen(
                             onOpenPlaylistPicker(current)
                         },
                         onShowQueue = onShowQueue,
-                        onManageTags = {
-                            val mediaId = item?.mediaId.orEmpty()
-                            val fallback = metadata?.title?.toString().orEmpty()
-                            tagViewModel.openForMediaId(mediaId, fallback)
-                        },
+                        onOpenAlbumDetail = openAlbumAction,
+                        onShowEqualizer = showEqualizerAction,
+                        onShowSleepTimer = onShowSleepTimer,
+                        onManageTags = manageTagsAction,
                         sliceUiState = sliceUiState,
                         modifier = Modifier.heightIn(min = landscapeLayoutMetrics.controlsHeight),
-                        showActionRow = !isVideo,
                         landscapeControls = true,
                         compactLayout = true,
                         actionRowModifier = controlsMotion,
@@ -2358,7 +2338,6 @@ internal fun NowPlayingScreen(
                                         ExpandedPlayerIdentityOverlay(
                                             title = playerHeaderTitle,
                                             artistMeta = playerArtistMeta,
-                                            onOpenAlbumDetail = openAlbumAction.takeIf { expandedHomeLayout && homeLayoutSettled },
                                             listenTogetherState = listenTogetherUiState,
                                             pageEntranceSettled = pageEntranceSettled,
                                             modifier = Modifier
@@ -2372,7 +2351,6 @@ internal fun NowPlayingScreen(
                             ClassicPlayerIdentity(
                                 title = playerHeaderTitle,
                                 artistMeta = playerArtistMeta,
-                                onOpenAlbumDetail = openAlbumAction.takeIf { !expandedHomeLayout && homeLayoutSettled },
                                 compactLayout = portraitLayoutMetrics.compact,
                                 modifier = portraitContentWidthModifier
                                     .height(classicTrackInfoHeight)
@@ -2508,11 +2486,10 @@ internal fun NowPlayingScreen(
                                 onOpenPlaylistPicker(current)
                             },
                             onShowQueue = onShowQueue,
-                            onManageTags = {
-                                val mediaId = item?.mediaId.orEmpty()
-                                val fallback = metadata?.title?.toString().orEmpty()
-                                tagViewModel.openForMediaId(mediaId, fallback)
-                            },
+                            onOpenAlbumDetail = openAlbumAction,
+                            onShowEqualizer = showEqualizerAction,
+                            onShowSleepTimer = onShowSleepTimer,
+                            onManageTags = manageTagsAction,
                             sliceUiState = sliceUiState,
                             modifier = Modifier.padding(horizontal = portraitContentHorizontalPadding),
                             actionRowModifier = actionRowMotion,

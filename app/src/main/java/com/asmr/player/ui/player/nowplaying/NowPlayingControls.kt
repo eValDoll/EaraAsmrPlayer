@@ -9,8 +9,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Label
-import androidx.compose.material.icons.automirrored.outlined.LabelOff
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.outlined.*
@@ -65,10 +64,12 @@ internal fun PlaybackControls(
     viewModel: PlayerViewModel,
     onShowPlaylistPicker: () -> Unit,
     onShowQueue: () -> Unit,
+    onOpenAlbumDetail: (() -> Unit)?,
+    onShowEqualizer: () -> Unit,
+    onShowSleepTimer: () -> Unit,
     onManageTags: () -> Unit,
     sliceUiState: SliceUiState,
     modifier: Modifier = Modifier,
-    showActionRow: Boolean = true,
     bottomPadding: Dp = 0.dp,
     actionRowModifier: Modifier = Modifier,
     coreControlsModifier: Modifier = Modifier,
@@ -133,22 +134,24 @@ internal fun PlaybackControls(
         modifier = modifier.padding(bottom = bottomPadding),
         landscapeControls = landscapeControls,
         compactLayout = compactLayout,
-        showActionRow = showActionRow,
+        actionButtonCount = (if (landscapeControls) 4 else 5) + if (onOpenAlbumDetail != null) 1 else 0,
         actionButtonSize = actionButtonSize,
         coreButtonSize = coreButtonSize,
         playButtonSize = playButtonSize,
         actionRowModifier = actionRowModifier,
         coreControlsModifier = coreControlsModifier,
-        actions = {
+        actions = { fittedActionButtonSize ->
             PlaybackActionButtons(
-                playback = playback,
                 isFavorite = isFavorite,
                 viewModel = viewModel,
                 onShowPlaylistPicker = onShowPlaylistPicker,
                 onShowQueue = onShowQueue,
+                onOpenAlbumDetail = onOpenAlbumDetail,
+                onShowEqualizer = onShowEqualizer,
+                onShowSleepTimer = onShowSleepTimer,
                 onManageTags = onManageTags,
                 sliceUiState = sliceUiState,
-                actionButtonSize = actionButtonSize,
+                actionButtonSize = fittedActionButtonSize,
                 actionIconSize = actionIconSize,
                 landscapeControls = landscapeControls,
                 contentColor = contentColor,
@@ -182,14 +185,14 @@ internal fun PlaybackControls(
 internal fun PlaybackControlsLayout(
     landscapeControls: Boolean,
     compactLayout: Boolean,
-    showActionRow: Boolean,
+    actionButtonCount: Int,
     actionButtonSize: Dp,
     coreButtonSize: Dp,
     playButtonSize: Dp,
     modifier: Modifier = Modifier,
     actionRowModifier: Modifier = Modifier,
     coreControlsModifier: Modifier = Modifier,
-    actions: @Composable RowScope.() -> Unit,
+    actions: @Composable RowScope.(Dp) -> Unit,
     core: @Composable RowScope.() -> Unit,
 ) {
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -198,12 +201,13 @@ internal fun PlaybackControlsLayout(
         val coreSpacing = if (compactLayout) 2.dp else 10.dp
         val density = LocalDensity.current
         val coreWidthPx = with(density) { coreButtonSize.roundToPx() * 4 + playButtonSize.roundToPx() }
-        val actionWidthPx = with(density) { actionButtonSize.roundToPx() * 3 + actionSpacing.roundToPx() * 2 }
+        val preferredActionWidthPx = with(density) { actionButtonSize.roundToPx() * actionButtonCount }
+        val actionWidthPx = preferredActionWidthPx + with(density) { actionSpacing.roundToPx() * (actionButtonCount - 1) }
         val preferredEndPaddingPx = with(density) { if (landscapeControls && !compactLayout) 16.dp.roundToPx() else 0 }
         val endPaddingPx = minOf(preferredEndPaddingPx, (constraints.maxWidth - coreWidthPx).coerceAtLeast(0))
         val endPadding = with(density) { endPaddingPx.toDp() }
         val coreSpacingPx = with(density) { coreSpacing.roundToPx() }
-        val inline = landscapeControls && showActionRow &&
+        val inline = landscapeControls &&
             constraints.maxWidth >= actionWidthPx + coreWidthPx + coreSpacingPx * 4 + preferredEndPaddingPx
         // 按整数像素分配间距，避免四个小数 dp 间距分别取整后挤窄末尾按钮。
         val availableSpacing = with(density) {
@@ -215,7 +219,9 @@ internal fun PlaybackControlsLayout(
                     ((constraints.maxWidth - actionWidthPx - coreWidthPx - endPaddingPx).coerceAtLeast(0) / 4).toDp()
                 }
                 minOf(
-                    phoneLandscapeCoreButtonSpacing(availableWidth, actionButtonSize, actionSpacing, coreButtonSize, playButtonSize),
+                    phoneLandscapeCoreButtonSpacing(
+                        availableWidth, actionButtonSize, actionSpacing, actionButtonCount, coreButtonSize, playButtonSize
+                    ),
                     maximumSpacing,
                 )
             } else coreSpacing
@@ -227,8 +233,7 @@ internal fun PlaybackControlsLayout(
                     modifier = actionRowModifier,
                     horizontalArrangement = Arrangement.spacedBy(actionSpacing),
                     verticalAlignment = Alignment.CenterVertically,
-                    content = actions,
-                )
+                ) { actions(actionButtonSize) }
                 Spacer(Modifier.weight(1f))
                 Row(
                     modifier = coreControlsModifier.padding(end = endPadding),
@@ -238,28 +243,35 @@ internal fun PlaybackControlsLayout(
                 )
             }
         } else {
+            val preferredActionPadding = if (landscapeControls) 0.dp else if (compactLayout) 8.dp else 16.dp
+            val actionPaddingPx = minOf(
+                with(density) { preferredActionPadding.roundToPx() },
+                (constraints.maxWidth - preferredActionWidthPx).coerceAtLeast(0) / 2
+            )
+            val actionPadding = with(density) { actionPaddingPx.toDp() }
+            val fittedActionButtonSize = minOf(
+                actionButtonSize,
+                with(density) { ((constraints.maxWidth - actionPaddingPx * 2) / actionButtonCount).toDp() }
+            )
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(
-                    if (!showActionRow) 12.dp else if (compactLayout || landscapeControls) 8.dp else 20.dp
+                    if (compactLayout || landscapeControls) 8.dp else 20.dp
                 ),
             ) {
-                if (showActionRow) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth()
-                            .padding(horizontal = if (landscapeControls) 0.dp else if (compactLayout) 8.dp else 16.dp)
-                            .then(actionRowModifier),
-                        horizontalArrangement = Arrangement.SpaceAround,
-                        verticalAlignment = Alignment.CenterVertically,
-                        content = actions,
-                    )
-                }
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .padding(horizontal = actionPadding)
+                        .then(actionRowModifier),
+                    horizontalArrangement = Arrangement.SpaceAround,
+                    verticalAlignment = Alignment.CenterVertically
+                ) { actions(fittedActionButtonSize) }
                 Row(
                     modifier = Modifier.fillMaxWidth().then(coreControlsModifier).padding(end = endPadding),
-                    horizontalArrangement = when {
-                        landscapeControls -> Arrangement.spacedBy(minOf(coreSpacing, availableSpacing), Alignment.End)
-                        showActionRow -> Arrangement.SpaceBetween
-                        else -> Arrangement.spacedBy(minOf(25.dp, availableSpacing), Alignment.CenterHorizontally)
+                    horizontalArrangement = if (landscapeControls) {
+                        Arrangement.spacedBy(minOf(coreSpacing, availableSpacing), Alignment.End)
+                    } else {
+                        Arrangement.SpaceBetween
                     },
                     verticalAlignment = Alignment.CenterVertically,
                     content = core,
@@ -273,12 +285,13 @@ internal fun phoneLandscapeCoreButtonSpacing(
     availableWidth: Dp,
     actionButtonSize: Dp,
     actionSpacing: Dp,
+    actionButtonCount: Int,
     coreButtonSize: Dp,
     playButtonSize: Dp
 ): Dp {
     if (!availableWidth.value.isFinite()) return 2.dp
 
-    val actionButtonsWidth = actionButtonSize.value * 3f + actionSpacing.value * 2f
+    val actionButtonsWidth = actionButtonSize.value * actionButtonCount + actionSpacing.value * (actionButtonCount - 1)
     val coreButtonsWidth = coreButtonSize.value * 4f + playButtonSize.value
     val freeWidth = availableWidth.value - actionButtonsWidth - coreButtonsWidth
     return (freeWidth / 4f).coerceIn(2f, 18f).dp
@@ -286,11 +299,13 @@ internal fun phoneLandscapeCoreButtonSpacing(
 
 @Composable
 private fun PlaybackActionButtons(
-    playback: PlaybackSnapshot,
     isFavorite: Boolean,
     viewModel: PlayerViewModel,
     onShowPlaylistPicker: () -> Unit,
     onShowQueue: () -> Unit,
+    onOpenAlbumDetail: (() -> Unit)?,
+    onShowEqualizer: () -> Unit,
+    onShowSleepTimer: () -> Unit,
     onManageTags: () -> Unit,
     sliceUiState: SliceUiState,
     actionButtonSize: Dp,
@@ -309,6 +324,21 @@ private fun PlaybackActionButtons(
             tint = if (isFavorite) Color.Red else contentColor.copy(alpha = 0.8f),
             modifier = Modifier.size(actionIconSize)
         )
+    }
+
+    if (onOpenAlbumDetail != null) {
+        IconButton(
+            onClick = onOpenAlbumDetail,
+            modifier = Modifier.size(actionButtonSize),
+            colors = IconButtonDefaults.iconButtonColors(contentColor = contentColor)
+        ) {
+            Icon(
+                Icons.AutoMirrored.Rounded.ArrowForward,
+                contentDescription = appString(R.string.ui_album_details),
+                tint = contentColor.copy(alpha = 0.8f),
+                modifier = Modifier.size(actionIconSize)
+            )
+        }
     }
 
     IconButton(
@@ -335,24 +365,6 @@ private fun PlaybackActionButtons(
             tint = contentColor.copy(alpha = 0.8f),
             modifier = Modifier.size(actionIconSize)
         )
-    }
-
-    if (!landscapeControls) {
-        val isOnlineMedia = playback.currentMediaItem.isOnlineMedia()
-        IconButton(
-            onClick = {
-                if (isOnlineMedia) viewModel.showOnlineTagManageUnsupported() else onManageTags()
-            },
-            modifier = Modifier.size(actionButtonSize),
-            colors = IconButtonDefaults.iconButtonColors(contentColor = contentColor)
-        ) {
-            Icon(
-                imageVector = if (isOnlineMedia) Icons.AutoMirrored.Outlined.LabelOff else Icons.AutoMirrored.Rounded.Label,
-                contentDescription = appString(R.string.ui_tag_management),
-                tint = contentColor.copy(alpha = if (isOnlineMedia) 0.38f else 0.8f),
-                modifier = Modifier.size(actionIconSize)
-            )
-        }
     }
 
     if (!landscapeControls) {
@@ -390,6 +402,76 @@ private fun PlaybackActionButtons(
                             .background(contentColor, RoundedCornerShape(1.dp))
                     )
                 }
+            }
+        }
+    }
+
+    PlayerMoreActions(
+        onShowEqualizer = onShowEqualizer,
+        onShowSleepTimer = onShowSleepTimer,
+        onManageTags = onManageTags,
+        buttonSize = actionButtonSize,
+        iconSize = actionIconSize,
+        iconColor = contentColor
+    )
+}
+
+@Composable
+internal fun PlayerMoreActions(
+    onShowEqualizer: () -> Unit,
+    onShowSleepTimer: () -> Unit,
+    onManageTags: () -> Unit,
+    buttonSize: Dp = 48.dp,
+    iconSize: Dp = 24.dp,
+    iconColor: Color = AsmrTheme.colorScheme.onSurface
+) {
+    val colors = AsmrTheme.colorScheme
+    val menuShape = RoundedCornerShape(12.dp)
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }, modifier = Modifier.size(buttonSize)) {
+            Icon(
+                Icons.Rounded.MoreHoriz,
+                contentDescription = appString(R.string.ui_more_actions),
+                tint = iconColor.copy(alpha = 0.8f),
+                modifier = Modifier.size(iconSize)
+            )
+        }
+        MaterialTheme(
+            colorScheme = MaterialTheme.colorScheme.copy(
+                surface = colors.surface,
+                surfaceContainer = colors.surface,
+                onSurface = colors.onSurface,
+                primary = colors.primary
+            ),
+            shapes = MaterialTheme.shapes.copy(extraSmall = menuShape)
+        ) {
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                modifier = Modifier.border(0.5.dp, colors.onSurface.copy(alpha = 0.14f), menuShape)
+            ) {
+                DropdownMenuItem(
+                    text = { Text(appString(R.string.ui_player_sound_effects)) },
+                    onClick = {
+                        expanded = false
+                        onShowEqualizer()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text(appString(R.string.ui_player_sleep_timer)) },
+                    onClick = {
+                        expanded = false
+                        onShowSleepTimer()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text(appString(R.string.ui_label)) },
+                    onClick = {
+                        expanded = false
+                        onManageTags()
+                    }
+                )
             }
         }
     }

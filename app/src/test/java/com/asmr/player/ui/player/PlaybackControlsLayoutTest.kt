@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.asmr.player.ui.createEaraComposeRule
 import com.asmr.player.ui.theme.AsmrPlayerTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -35,14 +36,14 @@ class PlaybackControlsLayoutTest {
                     PlaybackControlsLayout(
                         landscapeControls = true,
                         compactLayout = false,
-                        showActionRow = true,
+                        actionButtonCount = 5,
                         actionButtonSize = 48.dp,
                         coreButtonSize = 52.dp,
                         playButtonSize = 76.dp,
                         modifier = Modifier.heightIn(min = 80.dp),
-                        actions = {
-                            repeat(3) { index ->
-                                IconButton(onClick = {}, modifier = Modifier.size(48.dp).testTag("action$index")) {}
+                        actions = { buttonSize ->
+                            repeat(5) { index ->
+                                IconButton(onClick = {}, modifier = Modifier.size(buttonSize).testTag("action$index")) {}
                             }
                         },
                         core = {
@@ -55,7 +56,7 @@ class PlaybackControlsLayoutTest {
             }
         }
         // 覆盖大平板、1024dp 全屏右栏、2/3 分屏右栏及最小可用宽度，并返回大窗口。
-        for (availableWidth in listOf(640.dp, 506.dp, 480.dp, 311.dp, 284.dp, 640.dp)) {
+        for (availableWidth in listOf(640.dp, 596.dp, 506.dp, 480.dp, 311.dp, 284.dp, 640.dp)) {
             composeRule.runOnIdle { width.value = availableWidth }
             val pane = composeRule.onNodeWithTag("pane").assertWidthIsEqualTo(availableWidth).fetchSemanticsNode().boundsInRoot
             for (index in 0..4) {
@@ -64,13 +65,71 @@ class PlaybackControlsLayoutTest {
                 val bounds = button.fetchSemanticsNode().boundsInRoot
                 assertTrue(bounds.left >= pane.left && bounds.right <= pane.right + 1f)
             }
-            for (index in 0..2) {
+            for (index in 0..4) {
                 composeRule.onNodeWithTag("action$index").assertIsDisplayed().assertWidthIsEqualTo(48.dp)
             }
             val actions = composeRule.onNodeWithTag("action0").fetchSemanticsNode().boundsInRoot
             val play = composeRule.onNodeWithTag("core2").fetchSemanticsNode().boundsInRoot
-            if (availableWidth < 492.dp) assertTrue("width=$availableWidth actions=$actions play=$play", actions.bottom < play.top)
+            if (availableWidth < 596.dp) assertTrue("width=$availableWidth actions=$actions play=$play", actions.bottom < play.top)
             else assertTrue("width=$availableWidth pane=$pane actions=$actions play=$play", kotlin.math.abs(actions.center.y - play.center.y) <= 1f)
         }
+    }
+
+    @Test
+    fun sixActionsFitInNarrowPortraitPane() {
+        composeRule.setContent {
+            AsmrPlayerTheme {
+                Box(Modifier.width(272.dp).testTag("pane")) {
+                    PlaybackControlsLayout(
+                        landscapeControls = false,
+                        compactLayout = false,
+                        actionButtonCount = 6,
+                        actionButtonSize = 48.dp,
+                        coreButtonSize = 48.dp,
+                        playButtonSize = 72.dp,
+                        actions = { buttonSize ->
+                            repeat(6) { index ->
+                                IconButton(onClick = {}, modifier = Modifier.size(buttonSize).testTag("action$index")) {}
+                            }
+                        },
+                        core = {}
+                    )
+                }
+            }
+        }
+
+        val pane = composeRule.onNodeWithTag("pane").getUnclippedBoundsInRoot()
+        val rounding = with(composeRule.density) { 1.toDp() }
+        repeat(6) { index ->
+            val bounds = composeRule.onNodeWithTag("action$index").assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue(
+                "action=$index bounds=$bounds pane=$pane",
+                bounds.left >= pane.left - rounding && bounds.right <= pane.right + rounding
+            )
+            assertTrue(bounds.right - bounds.left >= 44.dp)
+        }
+    }
+
+    @Test
+    fun moreMenuListsThreeActionsAndDismissesAfterSelection() {
+        val selectedActions = mutableListOf<String>()
+        val labels = listOf("音效", "定时", "标签")
+        composeRule.setContent {
+            AsmrPlayerTheme {
+                PlayerMoreActions(
+                    onShowEqualizer = { selectedActions += "音效" },
+                    onShowSleepTimer = { selectedActions += "定时" },
+                    onManageTags = { selectedActions += "标签" }
+                )
+            }
+        }
+
+        labels.forEach { selected ->
+            composeRule.onNodeWithContentDescription("更多操作").performClick()
+            labels.forEach { composeRule.onNodeWithText(it).assertIsDisplayed() }
+            composeRule.onNodeWithText(selected).performClick()
+            composeRule.onNodeWithText(selected).assertDoesNotExist()
+        }
+        composeRule.runOnIdle { assertEquals(labels, selectedActions) }
     }
 }

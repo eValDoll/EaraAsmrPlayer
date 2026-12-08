@@ -52,14 +52,12 @@ internal fun PlayerSurfaceHeader(
     title: String,
     isLandscape: Boolean,
     onNavigateUp: () -> Unit,
-    onShowSleepTimer: () -> Unit,
-    onShowEqualizer: () -> Unit,
-    onShowQueue: (() -> Unit)? = null,
     onManualBindLyrics: (() -> Unit)? = null,
     navigationEnabled: Boolean,
     showTitle: Boolean = true,
     showDivider: Boolean = true,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    trailingActions: @Composable () -> Unit = {}
 ) {
     val colorScheme = AsmrTheme.colorScheme
     val headerShadow = remember(colorScheme.isDark) {
@@ -114,32 +112,7 @@ internal fun PlayerSurfaceHeader(
                     )
                 }
             }
-            IconButton(onClick = onShowSleepTimer) {
-                Icon(
-                    Icons.Rounded.Timer,
-                    contentDescription = null,
-                    modifier = Modifier.size(if (isLandscape) 20.dp else 22.dp),
-                    tint = colorScheme.onSurface
-                )
-            }
-            if (onShowQueue != null) {
-                IconButton(onClick = onShowQueue) {
-                    Icon(
-                        Icons.Rounded.FormatListNumbered,
-                        contentDescription = appString(R.string.ui_play_queue),
-                        modifier = Modifier.size(if (isLandscape) 22.dp else 24.dp),
-                        tint = colorScheme.onSurface
-                    )
-                }
-            }
-            IconButton(onClick = onShowEqualizer) {
-                Icon(
-                    Icons.Rounded.Tune,
-                    contentDescription = appString(R.string.ui_sound_effects_panel),
-                    modifier = Modifier.size(if (isLandscape) 22.dp else 24.dp),
-                    tint = colorScheme.onSurface
-                )
-            }
+            trailingActions()
         }
         }
         if (showDivider) {
@@ -155,15 +128,11 @@ internal fun PlayerSurfaceHeader(
 }
 
 @Composable
-internal fun NowPlayingActionButton(
-    onClick: () -> Unit,
-    enabled: Boolean = true,
-    content: @Composable RowScope.() -> Unit
-) {
+internal fun SubtitleReloadButton(isLoading: Boolean, onClick: () -> Unit) {
     val colors = AsmrTheme.colorScheme
     Button(
         onClick = onClick,
-        enabled = enabled,
+        enabled = !isLoading,
         modifier = Modifier.height(36.dp),
         shape = RoundedCornerShape(10.dp),
         contentPadding = PaddingValues(horizontal = 12.dp),
@@ -172,14 +141,8 @@ internal fun NowPlayingActionButton(
             contentColor = colors.onPrimary,
             disabledContainerColor = colors.onSurface.copy(alpha = 0.12f),
             disabledContentColor = colors.onSurface
-        ),
-        content = content
-    )
-}
-
-@Composable
-internal fun SubtitleReloadButton(isLoading: Boolean, onClick: () -> Unit) {
-    NowPlayingActionButton(onClick = onClick, enabled = !isLoading) {
+        )
+    ) {
         if (isLoading) {
             CircularProgressIndicator(modifier = Modifier.size(16.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
         } else {
