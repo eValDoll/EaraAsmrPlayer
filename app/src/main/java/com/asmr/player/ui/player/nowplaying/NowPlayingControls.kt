@@ -690,7 +690,10 @@ internal fun NowPlayingLyricsPreview(
                 .padding(top = contentTopPadding),
             contentAlignment = if (centered) Alignment.TopCenter else Alignment.TopStart
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 if (!lyricsLoading) {
                     Text(
                         text = emptyText,

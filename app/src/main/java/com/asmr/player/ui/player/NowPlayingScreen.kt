@@ -61,7 +61,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -883,18 +882,12 @@ private fun NowPlayingTrackTitle(
     maxLines: Int = 1,
     centered: Boolean = false
 ) {
-    val linkModifier = if (onOpenAlbumDetail != null) {
-        Modifier.clickable(
-            onClickLabel = appString(R.string.ui_album_details),
-            role = Role.Button,
-            onClick = onOpenAlbumDetail
-        )
-    } else {
-        Modifier
-    }
     Row(
-        modifier = Modifier.fillMaxWidth().then(linkModifier),
-        horizontalArrangement = if (centered) Arrangement.Center else Arrangement.Start,
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(
+            10.dp,
+            if (centered) Alignment.CenterHorizontally else Alignment.Start
+        ),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
@@ -907,12 +900,15 @@ private fun NowPlayingTrackTitle(
             textAlign = if (centered) TextAlign.Center else TextAlign.Start
         )
         if (onOpenAlbumDetail != null) {
-            Icon(
-                Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = null,
-                modifier = Modifier.padding(start = 2.dp).size(16.dp),
-                tint = color
-            )
+            NowPlayingActionButton(onClick = onOpenAlbumDetail) {
+                Text(appString(R.string.ui_album_details), maxLines = 1)
+                Spacer(Modifier.width(2.dp))
+                Icon(
+                    Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
         }
     }
 }

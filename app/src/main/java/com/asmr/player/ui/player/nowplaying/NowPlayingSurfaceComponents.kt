@@ -155,19 +155,42 @@ internal fun PlayerSurfaceHeader(
 }
 
 @Composable
+internal fun NowPlayingActionButton(
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit
+) {
+    val colors = AsmrTheme.colorScheme
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.height(36.dp),
+        shape = RoundedCornerShape(10.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = colors.primary,
+            contentColor = colors.onPrimary,
+            disabledContainerColor = colors.onSurface.copy(alpha = 0.12f),
+            disabledContentColor = colors.onSurface
+        ),
+        content = content
+    )
+}
+
+@Composable
 internal fun SubtitleReloadButton(isLoading: Boolean, onClick: () -> Unit) {
-    val tint = AsmrTheme.colorScheme.onSurface
-    IconButton(onClick = onClick, enabled = !isLoading, modifier = Modifier.size(36.dp)) {
+    NowPlayingActionButton(onClick = onClick, enabled = !isLoading) {
         if (isLoading) {
-            CircularProgressIndicator(modifier = Modifier.size(18.dp), color = tint, strokeWidth = 2.dp)
+            CircularProgressIndicator(modifier = Modifier.size(16.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
         } else {
             Icon(
                 Icons.Rounded.Refresh,
-                contentDescription = appString(R.string.ui_refresh_lyrics),
-                modifier = Modifier.size(20.dp),
-                tint = tint
+                contentDescription = null,
+                modifier = Modifier.size(16.dp)
             )
         }
+        Spacer(Modifier.width(6.dp))
+        Text(appString(R.string.ui_refresh_lyrics), maxLines = 1)
     }
 }
 
@@ -226,7 +249,10 @@ internal fun NowPlayingLyricsSurface(
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)
+                ) {
                     Text(
                         text = appString(R.string.ui_no_lyrics_yet),
                         modifier = Modifier.weight(1f, fill = false),

@@ -10,7 +10,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
@@ -82,7 +81,7 @@ class PlayerSupportingTextTest {
         }
         listOf(false, true).forEach { useExpandedLayout ->
             compose.runOnIdle { expanded.value = useExpandedLayout }
-            compose.onNodeWithContentDescription("重新加载字幕").performTouchInput { click() }
+            compose.onNodeWithText("重新加载字幕").performTouchInput { click() }
         }
         compose.runOnIdle {
             assertEquals(2, reloads)
