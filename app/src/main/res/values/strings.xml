@@ -1310,6 +1310,7 @@
     <string name="ui_album_details">Album details</string>
     <string name="ui_player_sound_effects">Sound effects</string>
     <string name="ui_player_sleep_timer">Sleep timer</string>
+    <string name="ui_player_floating_lyrics">Floating subtitles</string>
     <string name="ui_refresh_lyrics">Reload subtitles</string>
     <string name="ui_purchased_login_required">Sign in before searching purchased works</string>
     <string name="ui_trial_zip">Trial download (ZIP)</string>

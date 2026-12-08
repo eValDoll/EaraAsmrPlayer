@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.asmr.player.ui.createEaraComposeRule
+import com.asmr.player.ui.common.FloatingLyricsControl
 import com.asmr.player.ui.common.ThemedDropdownMenuPositionProvider
 import com.asmr.player.ui.theme.AsmrPlayerTheme
 import org.junit.Assert.assertEquals
@@ -117,15 +118,20 @@ class PlaybackControlsLayoutTest {
     }
 
     @Test
-    fun moreMenuListsThreeActionsAndDismissesAfterSelection() {
+    fun moreMenuListsActionsAndTogglesFloatingLyrics() {
         val selectedActions = mutableListOf<String>()
-        val labels = listOf("音效", "定时", "标签")
+        val floatingLyrics = mutableStateOf(false)
+        val labels = listOf("音效", "定时", "标签", "悬浮字幕")
         composeRule.setContent {
             AsmrPlayerTheme {
                 PlayerMoreActions(
                     onShowEqualizer = { selectedActions += "音效" },
                     onShowSleepTimer = { selectedActions += "定时" },
-                    onManageTags = { selectedActions += "标签" }
+                    onManageTags = { selectedActions += "标签" },
+                    floatingLyricsControl = FloatingLyricsControl(floatingLyrics.value) { enabled ->
+                        floatingLyrics.value = enabled
+                        selectedActions += "悬浮字幕"
+                    }
                 )
             }
         }
@@ -137,6 +143,10 @@ class PlaybackControlsLayoutTest {
             composeRule.onNodeWithText(selected).assertDoesNotExist()
         }
         composeRule.runOnIdle { assertEquals(labels, selectedActions) }
+        composeRule.onNodeWithContentDescription("更多操作").performClick()
+        composeRule.onNodeWithText("悬浮字幕").assertIsOn().performClick()
+        composeRule.onNodeWithContentDescription("更多操作").performClick()
+        composeRule.onNodeWithText("悬浮字幕").assertIsOff()
     }
 
     @Test

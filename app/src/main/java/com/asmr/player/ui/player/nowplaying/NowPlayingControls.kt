@@ -8,6 +8,7 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
@@ -48,6 +49,7 @@ import com.asmr.player.ui.common.AudioOutputRouteIcon
 import com.asmr.player.ui.common.AppVolumeHearingWarningDialog
 import com.asmr.player.ui.common.AppVolumeSlider
 import com.asmr.player.ui.common.AppVolumeWarningSessionState
+import com.asmr.player.ui.common.FloatingLyricsControl
 import com.asmr.player.ui.common.ThemedDropdownMenuPositionProvider
 import com.asmr.player.playback.AppVolume
 import com.asmr.player.playback.PlaybackSnapshot
@@ -74,6 +76,7 @@ internal fun PlaybackControls(
     onShowEqualizer: () -> Unit,
     onShowSleepTimer: () -> Unit,
     onManageTags: () -> Unit,
+    floatingLyricsControl: FloatingLyricsControl,
     menuAccentColor: Color,
     sliceUiState: SliceUiState,
     modifier: Modifier = Modifier,
@@ -157,6 +160,7 @@ internal fun PlaybackControls(
                 onShowEqualizer = onShowEqualizer,
                 onShowSleepTimer = onShowSleepTimer,
                 onManageTags = onManageTags,
+                floatingLyricsControl = floatingLyricsControl,
                 menuAccentColor = menuAccentColor,
                 sliceUiState = sliceUiState,
                 actionButtonSize = fittedActionButtonSize,
@@ -315,6 +319,7 @@ private fun PlaybackActionButtons(
     onShowEqualizer: () -> Unit,
     onShowSleepTimer: () -> Unit,
     onManageTags: () -> Unit,
+    floatingLyricsControl: FloatingLyricsControl,
     menuAccentColor: Color,
     sliceUiState: SliceUiState,
     actionButtonSize: Dp,
@@ -419,6 +424,7 @@ private fun PlaybackActionButtons(
         onShowEqualizer = onShowEqualizer,
         onShowSleepTimer = onShowSleepTimer,
         onManageTags = onManageTags,
+        floatingLyricsControl = floatingLyricsControl,
         buttonSize = actionButtonSize,
         iconSize = actionIconSize,
         iconColor = contentColor,
@@ -431,6 +437,7 @@ internal fun PlayerMoreActions(
     onShowEqualizer: () -> Unit,
     onShowSleepTimer: () -> Unit,
     onManageTags: () -> Unit,
+    floatingLyricsControl: FloatingLyricsControl,
     buttonSize: Dp = 48.dp,
     iconSize: Dp = 24.dp,
     iconColor: Color = AsmrTheme.colorScheme.onSurface,
@@ -490,6 +497,15 @@ internal fun PlayerMoreActions(
                             expanded = false
                             onManageTags()
                         }
+                        PlayerMoreAction(
+                            icon = Icons.Rounded.Subtitles,
+                            label = appString(R.string.ui_player_floating_lyrics),
+                            iconColor = itemIconColor,
+                            checked = floatingLyricsControl.checked
+                        ) {
+                            expanded = false
+                            floatingLyricsControl.onCheckedChange(!floatingLyricsControl.checked)
+                        }
                     }
                 }
             }
@@ -498,19 +514,35 @@ internal fun PlayerMoreActions(
 }
 
 @Composable
-private fun PlayerMoreAction(icon: ImageVector, label: String, iconColor: Color, onClick: () -> Unit) {
+private fun PlayerMoreAction(
+    icon: ImageVector,
+    label: String,
+    iconColor: Color,
+    checked: Boolean? = null,
+    onClick: () -> Unit
+) {
+    val interaction = if (checked == null) {
+        Modifier.clickable(role = Role.Button, onClick = onClick)
+    } else {
+        Modifier.toggleable(value = checked, role = Role.Checkbox, onValueChange = { onClick() })
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 38.dp)
             .clip(RoundedCornerShape(9.dp))
-            .clickable(role = Role.Button, onClick = onClick)
+            .then(interaction)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(icon, contentDescription = null, tint = iconColor, modifier = Modifier.size(18.dp))
-        Text(label, style = MaterialTheme.typography.labelLarge)
+        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+        if (checked == true) {
+            Icon(Icons.Rounded.Check, contentDescription = null, tint = iconColor, modifier = Modifier.size(16.dp))
+        } else if (checked == false) {
+            Spacer(Modifier.size(16.dp))
+        }
     }
 }
 

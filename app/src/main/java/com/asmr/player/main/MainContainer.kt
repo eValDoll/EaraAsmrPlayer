@@ -208,6 +208,7 @@ import com.asmr.player.ui.update.AppUpdateInstallResult
 import com.asmr.player.ui.update.launchDownloadedApkInstall
 import com.asmr.player.ui.update.openUpdateReleasePage
 import com.asmr.player.ui.common.rememberAppVolumeWarningSessionState
+import com.asmr.player.ui.common.rememberFloatingLyricsControl
 import com.asmr.player.ui.common.rememberCurrentAudioOutputRouteKind
 import com.asmr.player.ui.common.DismissOutsideBoundsOverlay
 import com.asmr.player.service.PlaybackService
@@ -3188,6 +3189,14 @@ fun MainContainer(
         }
 
         if (nowPlayingVisible) {
+            val floatingLyricsEnabled by settingsViewModel.floatingLyricsEnabled.collectAsStateWithLifecycle()
+            val floatingLyricsControl = rememberFloatingLyricsControl(
+                enabled = floatingLyricsEnabled,
+                onEnabledChange = settingsViewModel::setFloatingLyricsEnabled,
+                onPermissionSettingsUnavailable = {
+                    messageManager.showError(appString(R.string.ui_unable_to_open_overlay_permission_settings))
+                }
+            )
             val playerBackdropColors = remember(colorScheme, playerBackgroundMode, coverBackgroundEnabled) {
                 playerSurfaceColors(colorScheme, playerBackgroundMode, coverBackgroundEnabled)
             }
@@ -3246,6 +3255,7 @@ fun MainContainer(
                     },
                     onShowQueue = onShowQueue,
                     onShowSleepTimer = onShowSleepTimer,
+                    floatingLyricsControl = floatingLyricsControl,
                     onOpenPlaylistPicker = { item ->
                         nowPlayingPlaylistPickerRequest = PlaylistPickerRequest(items = listOf(item))
                     },

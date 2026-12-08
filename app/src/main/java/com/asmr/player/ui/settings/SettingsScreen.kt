@@ -9,7 +9,6 @@ import com.asmr.player.ui.common.DeferredPageItem
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
-import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -85,9 +84,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.asmr.player.BuildConfig
 import com.asmr.player.cache.AppCacheLimits
 import com.asmr.player.cache.AppCacheState
@@ -124,6 +120,7 @@ import com.asmr.player.ui.common.resolveMainPageBackgroundColor
 import com.asmr.player.ui.common.smoothScrollToTop
 import com.asmr.player.ui.common.withAddedBottomPadding
 import com.asmr.player.ui.common.collectAsStateWhileActive
+import com.asmr.player.ui.common.rememberFloatingLyricsControl
 import com.asmr.player.ui.update.launchDownloadedApkInstall
 import com.asmr.player.util.Formatting
 import java.io.File
@@ -269,19 +266,14 @@ fun SettingsScreen(
         disabledInactiveBorderColor = colorScheme.primaryStrong.copy(alpha = 0.2f)
     )
     
-    var overlayGranted by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
-    if (lyricsDataActive) {
-        val lifecycleOwner = LocalLifecycleOwner.current
-        DisposableEffect(lifecycleOwner, context) {
-            val observer = LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_RESUME) {
-                    overlayGranted = Settings.canDrawOverlays(context)
-                }
-            }
-            lifecycleOwner.lifecycle.addObserver(observer)
-            onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-        }
-    }
+    val floatingLyricsControl = rememberFloatingLyricsControl(
+        enabled = floatingLyricsEnabled,
+        onEnabledChange = viewModel::setFloatingLyricsEnabled,
+        onPermissionSettingsUnavailable = {
+            libraryViewModel.messageManager.showError(appString(R.string.ui_unable_to_open_overlay_permission_settings))
+        },
+        active = lyricsDataActive
+    )
     var activeTipKey by remember { mutableStateOf<String?>(null) }
     var searchBlockedKeywordInput by rememberSaveable { mutableStateOf("") }
     var showClearAppCacheConfirmation by remember { mutableStateOf(false) }
@@ -299,10 +291,6 @@ fun SettingsScreen(
     }
     DisposableEffect(onHorizontalControlInteractionChanged) {
         onDispose { onHorizontalControlInteractionChanged(false) }
-    }
-    val overlayLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        overlayGranted = Settings.canDrawOverlays(context)
-        viewModel.setFloatingLyricsEnabled(overlayGranted)
     }
     val pickRootLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree(),
@@ -942,29 +930,13 @@ fun SettingsScreen(
                         SettingsDetailCard {
                             SettingsToggleRow(
                                 text = appString(R.string.ui_turn_on_floating_lyrics),
-                                checked = floatingLyricsEnabled && overlayGranted,
-                                onCheckedChange = { enabled ->
-                                    overlayGranted = Settings.canDrawOverlays(context)
-                                    viewModel.setFloatingLyricsEnabled(enabled && overlayGranted)
-                                    if (enabled && !overlayGranted) {
-                                        val intent = Intent(
-                                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                            Uri.parse("package:${context.packageName}")
-                                        )
-                                        runCatching {
-                                            overlayLauncher.launch(intent)
-                                        }.recoverCatching {
-                                            overlayLauncher.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
-                                        }.onFailure {
-                                            libraryViewModel.messageManager.showError(appString(R.string.ui_unable_to_open_overlay_permission_settings))
-                                        }
-                                    }
-                                }
+                                checked = floatingLyricsControl.checked,
+                                onCheckedChange = floatingLyricsControl.onCheckedChange
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f))
                             Text(androidx.compose.ui.res.stringResource(R.string.ui_suspended_lyrics_details), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
 
-                            if (floatingLyricsEnabled && overlayGranted) {
+                            if (floatingLyricsControl.checked) {
                                 SettingsSliderRow(
                                     text = appString(R.string.ui_floating_lyrics_background_transparency, ((1f - floatingSettings.backgroundOpacity) * 100).roundToInt()),
                                     value = 1f - floatingSettings.backgroundOpacity,

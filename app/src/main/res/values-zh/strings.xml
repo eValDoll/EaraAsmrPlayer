@@ -1310,6 +1310,7 @@
     <string name="ui_album_details">专辑详情</string>
     <string name="ui_player_sound_effects">音效</string>
     <string name="ui_player_sleep_timer">定时</string>
+    <string name="ui_player_floating_lyrics">悬浮字幕</string>
     <string name="ui_refresh_lyrics">重新加载字幕</string>
     <string name="ui_purchased_login_required">请先登录后再使用“已购”搜索</string>
     <string name="ui_trial_zip">试听下载 (ZIP)</string>

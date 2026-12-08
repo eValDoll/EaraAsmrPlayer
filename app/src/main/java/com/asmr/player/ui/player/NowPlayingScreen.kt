@@ -87,6 +87,7 @@ import com.asmr.player.ui.common.AppVolumeWarningSessionState
 import com.asmr.player.playback.AppVolume
 import com.asmr.player.playback.PlaybackSnapshot
 import com.asmr.player.ui.common.EqualizerPanel
+import com.asmr.player.ui.common.FloatingLyricsControl
 import com.asmr.player.ui.common.PlayerModalSheet
 import com.asmr.player.ui.library.TagAssignDialog
 import com.asmr.player.service.AudioOutputRouteKind
@@ -1132,6 +1133,7 @@ internal fun NowPlayingScreen(
     onRouteExitStarted: (exitDurationMs: Int) -> Unit = {},
     onShowQueue: () -> Unit,
     onShowSleepTimer: () -> Unit,
+    floatingLyricsControl: FloatingLyricsControl,
     onOpenPlaylistPicker: (MediaItem) -> Unit,
     onOpenAlbumDetail: (PlayerAlbumDestination) -> Unit,
     viewModel: PlayerViewModel,
@@ -1617,6 +1619,7 @@ internal fun NowPlayingScreen(
                             onShowEqualizer = showEqualizerAction,
                             onShowSleepTimer = onShowSleepTimer,
                             onManageTags = manageTagsAction,
+                            floatingLyricsControl = floatingLyricsControl,
                             accentColor = accentColor
                         )
                     }
@@ -1849,6 +1852,7 @@ internal fun NowPlayingScreen(
                             onShowEqualizer = showEqualizerAction,
                             onShowSleepTimer = onShowSleepTimer,
                             onManageTags = manageTagsAction,
+                            floatingLyricsControl = floatingLyricsControl,
                             menuAccentColor = accentColor,
                             sliceUiState = sliceUiState,
                             modifier = Modifier.heightIn(min = landscapeLayoutMetrics.controlsHeight),
@@ -2029,6 +2033,7 @@ internal fun NowPlayingScreen(
                         onShowEqualizer = showEqualizerAction,
                         onShowSleepTimer = onShowSleepTimer,
                         onManageTags = manageTagsAction,
+                        floatingLyricsControl = floatingLyricsControl,
                         menuAccentColor = accentColor,
                         sliceUiState = sliceUiState,
                         modifier = Modifier.heightIn(min = landscapeLayoutMetrics.controlsHeight),
@@ -2493,6 +2498,7 @@ internal fun NowPlayingScreen(
                             onShowEqualizer = showEqualizerAction,
                             onShowSleepTimer = onShowSleepTimer,
                             onManageTags = manageTagsAction,
+                            floatingLyricsControl = floatingLyricsControl,
                             menuAccentColor = accentColor,
                             sliceUiState = sliceUiState,
                             modifier = Modifier.padding(horizontal = portraitContentHorizontalPadding),
