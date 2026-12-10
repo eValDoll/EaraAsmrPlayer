@@ -358,6 +358,9 @@ internal fun appendAsmrOneSearchFilters(keyword: String, allAges: Boolean): Stri
 
 private const val ASMR_ONE_NON_ADULT_FILTER = "$-age:adult$"
 
+internal fun WorkDetailsResponse.asmrOneAccountWorkId(workNo: String): Long? =
+    id.takeIf { it > 0 && source_id.orEmpty().trim().equals(workNo, ignoreCase = true) }?.toLong()
+
 internal fun selectAsmrOneWorkForRj(
     works: List<WorkDetailsResponse>,
     rj: String
