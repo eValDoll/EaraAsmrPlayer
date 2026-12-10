@@ -367,7 +367,7 @@ class PlayerViewModel @Inject constructor(
         messageManager.showInfo(ONLINE_MANUAL_LYRICS_MESSAGE)
     }
 
-    fun bindManualLyrics(uri: String, onSuccess: () -> Unit = {}) {
+    fun bindManualLyrics(uri: String) {
         val item = playback.value.currentMediaItem ?: return
         if (item.isOnlineMedia()) {
             showOnlineManualLyricsUnsupported()
@@ -382,7 +382,6 @@ class PlayerViewModel @Inject constructor(
                 playerConnection.requestLyricsReload()
             }.onSuccess {
                 messageManager.showSuccess(appString(R.string.ui_lyrics_added))
-                onSuccess()
             }.onFailure {
                 messageManager.showError(appString(R.string.ui_failed_to_add_lyrics))
             }

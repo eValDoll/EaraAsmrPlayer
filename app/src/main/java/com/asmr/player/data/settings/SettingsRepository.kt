@@ -139,7 +139,8 @@ class SettingsRepository private constructor(
             yOffset = prefs[SettingsKeys.FLOATING_LYRICS_Y] ?: 120,
             align = prefs[SettingsKeys.FLOATING_LYRICS_ALIGN] ?: 1, // 0:Left, 1:Center, 2:Right
             touchable = prefs[SettingsKeys.FLOATING_LYRICS_TOUCHABLE] ?: true,
-            backgroundOpacity = (prefs[SettingsKeys.FLOATING_LYRICS_BACKGROUND_OPACITY] ?: 0.5f).coerceIn(0f, 1f)
+            backgroundOpacity = (prefs[SettingsKeys.FLOATING_LYRICS_BACKGROUND_OPACITY]
+                ?: DEFAULT_FLOATING_LYRICS_BACKGROUND_OPACITY).coerceIn(0f, 1f)
         )
     }
 

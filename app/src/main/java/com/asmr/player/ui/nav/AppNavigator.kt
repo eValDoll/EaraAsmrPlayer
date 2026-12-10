@@ -62,10 +62,16 @@ class AppNavigator(
         preferDlsitePlay: Boolean = false,
         resourceSource: String? = null,
         asmrOneWorkId: Long? = null,
+        stacked: Boolean = false
     ) {
         val normalizedRj = rj?.trim().orEmpty()
         if (normalizedRj.isNotBlank()) {
-            openAlbumDetailByRj(normalizedRj, preferDlsitePlay, resourceSource, asmrOneWorkId)
+            val route = Routes.albumDetailByRj(
+                normalizedRj.uppercase(),
+                initialTab = if (preferDlsitePlay) "dlsitePlay" else null,
+                resourceSource = resourceSource
+            )
+            navigateToAlbumDetail(route, stacked, asmrOneWorkId)
             return
         }
         val id = albumId ?: 0L
@@ -75,52 +81,33 @@ class AppNavigator(
             append(id)
             if (preferDlsitePlay) append("?initialTab=dlsitePlay")
         }
-        scheduleAlbumDetailNavigation {
-            val currentRoute = navController.currentBackStackEntry?.destination?.route
-            val popToRoute = resolveAlbumDetailPopUpToRoute(currentRoute)
-            navController.navigate(route) {
-                launchSingleTop = true
-                restoreState = false
-                popUpTo(popToRoute) { inclusive = false; saveState = true }
-            }
-        }
+        navigateToAlbumDetail(route, stacked)
     }
 
     fun openAlbumDetailByRj(
         rj: String,
         preferDlsitePlay: Boolean = false,
         resourceSource: String? = null,
-        asmrOneWorkId: Long? = null,
-    ) {
-        val normalized = rj.trim().uppercase()
-        if (normalized.isBlank()) return
-        val route = Routes.albumDetailByRj(
-            normalized,
-            initialTab = if (preferDlsitePlay) "dlsitePlay" else null,
-            resourceSource = resourceSource
-        )
+        asmrOneWorkId: Long? = null
+    ) = openAlbumDetail(null, rj, preferDlsitePlay, resourceSource, asmrOneWorkId)
+
+    fun openAlbumDetailByRjStacked(rj: String) = openAlbumDetail(null, rj, stacked = true)
+
+    private fun navigateToAlbumDetail(route: String, stacked: Boolean, asmrOneWorkId: Long? = null) {
         scheduleAlbumDetailNavigation {
-            val currentRoute = navController.currentBackStackEntry?.destination?.route
-            val popToRoute = resolveAlbumDetailPopUpToRoute(currentRoute)
             navController.navigate(route) {
-                launchSingleTop = true
                 restoreState = false
-                popUpTo(popToRoute) { inclusive = false; saveState = true }
+                if (!stacked) {
+                    val currentRoute = navController.currentBackStackEntry?.destination?.route
+                    launchSingleTop = true
+                    popUpTo(resolveAlbumDetailPopUpToRoute(currentRoute)) {
+                        inclusive = false
+                        saveState = true
+                    }
+                }
             }
             navController.currentBackStackEntry?.savedStateHandle
                 ?.set(AlbumDetailAsmrOneWorkIdKey, asmrOneWorkId)
-        }
-    }
-
-    fun openAlbumDetailByRjStacked(rj: String) {
-        val normalized = rj.trim().uppercase()
-        if (normalized.isBlank()) return
-        val route = Routes.albumDetailByRj(normalized)
-        scheduleAlbumDetailNavigation {
-            navController.navigate(route) {
-                launchSingleTop = false
-                restoreState = false
-            }
         }
     }
 }

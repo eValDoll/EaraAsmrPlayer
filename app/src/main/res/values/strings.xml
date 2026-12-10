@@ -137,6 +137,7 @@
     <string name="ui_playback_controls" formatted="false">"Playback controls"</string>
     <string name="ui_used_for_background_playback_control_and_lock_screen" formatted="false">"Used for background playback control and lock screen media panel"</string>
     <string name="ui_no_lyrics_yet" formatted="false">"No lyrics yet"</string>
+    <string name="ui_refresh_lyrics">Reload subtitles</string>
     <string name="ui_balance_inquiry_canceled" formatted="false">"Balance inquiry canceled"</string>
     <string name="ui_no_subtitles_available_for_export" formatted="false">"No subtitles available for export"</string>
     <string name="ui_the_subtitle_file_was_moved_or_deleted" formatted="false">"The subtitle file was moved or deleted"</string>
@@ -958,7 +959,6 @@
     <string name="ui_slice_play" formatted="false">"Slice play"</string>
     <string name="ui_play_mode" formatted="false">"play mode"</string>
     <string name="ui_fast_forward_10_seconds" formatted="false">"Fast forward 10 seconds"</string>
-    <string name="ui_there_are_no_synchronized_lyrics_in_the_current" formatted="false">"There are no synchronized lyrics in the current audio"</string>
     <string name="ui_long_press_to_adjust_volume" formatted="false">"Long press to adjust volume"</string>
     <string name="ui_volume" formatted="false">"volume"</string>
     <string name="ui_play_queue" formatted="false">"play queue"</string>
@@ -1310,6 +1310,9 @@
     <string name="follow_system">System default</string>
     <string name="ui_add_to_my_lists">Add to my lists</string>
     <string name="ui_album_details">Album details</string>
+    <string name="ui_player_sound_effects">Sound effects</string>
+    <string name="ui_player_sleep_timer">Sleep timer</string>
+    <string name="ui_player_floating_lyrics">Floating subtitles</string>
     <string name="ui_purchased_login_required">Sign in before searching purchased works</string>
     <string name="ui_trial_zip">Trial download (ZIP)</string>
     <string name="ui_translation_service_name">%1$s translation service</string>

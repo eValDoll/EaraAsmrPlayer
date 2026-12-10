@@ -137,6 +137,7 @@
     <string name="ui_playback_controls" formatted="false">"播放控制"</string>
     <string name="ui_used_for_background_playback_control_and_lock_screen" formatted="false">"用于后台播放控制与锁屏媒体面板"</string>
     <string name="ui_no_lyrics_yet" formatted="false">"暂无歌词"</string>
+    <string name="ui_refresh_lyrics">重新加载字幕</string>
     <string name="ui_balance_inquiry_canceled" formatted="false">"余额查询已取消"</string>
     <string name="ui_no_subtitles_available_for_export" formatted="false">"没有可导出的字幕"</string>
     <string name="ui_the_subtitle_file_was_moved_or_deleted" formatted="false">"字幕文件已移动或删除"</string>
@@ -958,7 +959,6 @@
     <string name="ui_slice_play" formatted="false">"切片播放"</string>
     <string name="ui_play_mode" formatted="false">"播放模式"</string>
     <string name="ui_fast_forward_10_seconds" formatted="false">"快进10秒"</string>
-    <string name="ui_there_are_no_synchronized_lyrics_in_the_current" formatted="false">"当前音频暂无同步歌词"</string>
     <string name="ui_long_press_to_adjust_volume" formatted="false">"长按调整音量"</string>
     <string name="ui_volume" formatted="false">"音量"</string>
     <string name="ui_play_queue" formatted="false">"播放队列"</string>
@@ -1310,6 +1310,9 @@
     <string name="follow_system">跟随系统</string>
     <string name="ui_add_to_my_lists">添加到我的列表</string>
     <string name="ui_album_details">专辑详情</string>
+    <string name="ui_player_sound_effects">音效</string>
+    <string name="ui_player_sleep_timer">定时</string>
+    <string name="ui_player_floating_lyrics">悬浮字幕</string>
     <string name="ui_purchased_login_required">请先登录后再使用“已购”搜索</string>
     <string name="ui_trial_zip">试听下载 (ZIP)</string>
     <string name="ui_translation_service_name">%1$s 翻译服务</string>

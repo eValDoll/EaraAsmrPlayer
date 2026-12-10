@@ -213,6 +213,7 @@ import com.asmr.player.ui.update.AppUpdateInstallResult
 import com.asmr.player.ui.update.launchDownloadedApkInstall
 import com.asmr.player.ui.update.openUpdateReleasePage
 import com.asmr.player.ui.common.rememberAppVolumeWarningSessionState
+import com.asmr.player.ui.common.rememberFloatingLyricsControl
 import com.asmr.player.ui.common.rememberCurrentAudioOutputRouteKind
 import com.asmr.player.ui.common.DismissOutsideBoundsOverlay
 import com.asmr.player.service.PlaybackService
@@ -3272,6 +3273,14 @@ fun MainContainer(
         }
 
         if (nowPlayingVisible) {
+            val floatingLyricsEnabled by settingsViewModel.floatingLyricsEnabled.collectAsStateWithLifecycle()
+            val floatingLyricsControl = rememberFloatingLyricsControl(
+                enabled = floatingLyricsEnabled,
+                onEnabledChange = settingsViewModel::setFloatingLyricsEnabled,
+                onPermissionSettingsUnavailable = {
+                    messageManager.showError(appString(R.string.ui_unable_to_open_overlay_permission_settings))
+                }
+            )
             val playerBackdropColors = remember(colorScheme, playerBackgroundMode, coverBackgroundEnabled) {
                 playerSurfaceColors(colorScheme, playerBackgroundMode, coverBackgroundEnabled)
             }
@@ -3330,8 +3339,26 @@ fun MainContainer(
                     },
                     onShowQueue = onShowQueue,
                     onShowSleepTimer = onShowSleepTimer,
+                    floatingLyricsControl = floatingLyricsControl,
                     onOpenPlaylistPicker = { item ->
                         nowPlayingPlaylistPickerRequest = PlaylistPickerRequest(items = listOf(item))
+                    },
+                    onOpenAlbumDetail = { target ->
+                        val entry = navController.currentBackStackEntry
+                        val alreadyShowingAlbum = when (entry?.destination?.route) {
+                            Routes.AlbumDetailByIdPattern ->
+                                target.albumId != null && entry.arguments?.getLong("albumId") == target.albumId
+                            Routes.AlbumDetailByRjPattern ->
+                                target.workNo != null && target.workNo.equals(entry.arguments?.getString("rj"), ignoreCase = true)
+                            else -> false
+                        }
+                        if (!alreadyShowingAlbum) {
+                            navigator.openAlbumDetail(
+                                albumId = target.albumId,
+                                rj = target.workNo.takeIf { target.albumId == null },
+                                stacked = isAlbumDetailRoute(entry?.destination?.route)
+                            )
+                        }
                     },
                     viewModel = playerViewModel,
                     playerBackgroundMode = playerBackgroundMode,

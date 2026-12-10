@@ -3,7 +3,8 @@ package com.asmr.player.service
 import android.app.Application
 import android.content.Context
 import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
@@ -30,11 +31,22 @@ class FloatingLyricsOverlayTest {
         for (multiline in listOf(false, true)) {
             for ((opacity, alpha) in listOf(0f to 0, 0.5f to 128, 1f to 255)) {
                 view.applySettings(FloatingLyricsSettings(backgroundOpacity = opacity), multiline)
-                assertEquals(Color.argb(alpha, 0, 0, 0), (view.background as ColorDrawable).color)
-                assertEquals(255, Color.alpha(view.textView.currentTextColor))
+                val panel = (view.background as InsetDrawable).drawable as GradientDrawable
+                assertEquals(Color.argb(alpha, 0, 0, 0), panel.color?.defaultColor)
+                assertEquals(Color.WHITE, view.textView.currentTextColor)
                 assertEquals(1f, view.alpha)
             }
         }
+    }
+
+    @Test
+    fun usesSelectedTextColorAndReadableDefaultBackground() {
+        val textColor = Color.rgb(217, 233, 244)
+        val view = FloatingLyricsView(context)
+        view.applySettings(FloatingLyricsSettings(color = textColor), multiline = true)
+        val panel = (view.background as InsetDrawable).drawable as GradientDrawable
+        assertEquals(Color.argb(191, 0, 0, 0), panel.color?.defaultColor)
+        assertEquals(textColor, view.textView.currentTextColor)
     }
 
     @Test

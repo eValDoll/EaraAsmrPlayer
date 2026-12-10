@@ -8,9 +8,9 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Label
-import androidx.compose.material.icons.automirrored.outlined.LabelOff
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.outlined.*
@@ -25,25 +25,29 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import com.asmr.player.R
 import com.asmr.player.ui.common.AudioOutputRouteIcon
 import com.asmr.player.ui.common.AppVolumeHearingWarningDialog
 import com.asmr.player.ui.common.AppVolumeSlider
 import com.asmr.player.ui.common.AppVolumeWarningSessionState
+import com.asmr.player.ui.common.FloatingLyricsControl
+import com.asmr.player.ui.common.ThemedDropdownMenuPositionProvider
 import com.asmr.player.playback.AppVolume
 import com.asmr.player.playback.PlaybackSnapshot
 import com.asmr.player.playback.PlayMode
@@ -65,10 +69,9 @@ internal fun PlaybackControls(
     viewModel: PlayerViewModel,
     onShowPlaylistPicker: () -> Unit,
     onShowQueue: () -> Unit,
-    onManageTags: () -> Unit,
-    sliceUiState: SliceUiState,
+    onOpenAlbumDetail: (() -> Unit)?,
+    onShowSleepTimer: () -> Unit,
     modifier: Modifier = Modifier,
-    showActionRow: Boolean = true,
     bottomPadding: Dp = 0.dp,
     actionRowModifier: Modifier = Modifier,
     coreControlsModifier: Modifier = Modifier,
@@ -133,24 +136,22 @@ internal fun PlaybackControls(
         modifier = modifier.padding(bottom = bottomPadding),
         landscapeControls = landscapeControls,
         compactLayout = compactLayout,
-        showActionRow = showActionRow,
+        actionButtonCount = if (onOpenAlbumDetail == null) 4 else 5,
         actionButtonSize = actionButtonSize,
         coreButtonSize = coreButtonSize,
         playButtonSize = playButtonSize,
         actionRowModifier = actionRowModifier,
         coreControlsModifier = coreControlsModifier,
-        actions = {
+        actions = { fittedActionButtonSize ->
             PlaybackActionButtons(
-                playback = playback,
                 isFavorite = isFavorite,
                 viewModel = viewModel,
                 onShowPlaylistPicker = onShowPlaylistPicker,
                 onShowQueue = onShowQueue,
-                onManageTags = onManageTags,
-                sliceUiState = sliceUiState,
-                actionButtonSize = actionButtonSize,
+                onOpenAlbumDetail = onOpenAlbumDetail,
+                onShowSleepTimer = onShowSleepTimer,
+                actionButtonSize = fittedActionButtonSize,
                 actionIconSize = actionIconSize,
-                landscapeControls = landscapeControls,
                 contentColor = contentColor,
             )
         },
@@ -182,14 +183,14 @@ internal fun PlaybackControls(
 internal fun PlaybackControlsLayout(
     landscapeControls: Boolean,
     compactLayout: Boolean,
-    showActionRow: Boolean,
+    actionButtonCount: Int,
     actionButtonSize: Dp,
     coreButtonSize: Dp,
     playButtonSize: Dp,
     modifier: Modifier = Modifier,
     actionRowModifier: Modifier = Modifier,
     coreControlsModifier: Modifier = Modifier,
-    actions: @Composable RowScope.() -> Unit,
+    actions: @Composable RowScope.(Dp) -> Unit,
     core: @Composable RowScope.() -> Unit,
 ) {
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -198,12 +199,13 @@ internal fun PlaybackControlsLayout(
         val coreSpacing = if (compactLayout) 2.dp else 10.dp
         val density = LocalDensity.current
         val coreWidthPx = with(density) { coreButtonSize.roundToPx() * 4 + playButtonSize.roundToPx() }
-        val actionWidthPx = with(density) { actionButtonSize.roundToPx() * 3 + actionSpacing.roundToPx() * 2 }
+        val preferredActionWidthPx = with(density) { actionButtonSize.roundToPx() * actionButtonCount }
+        val actionWidthPx = preferredActionWidthPx + with(density) { actionSpacing.roundToPx() * (actionButtonCount - 1) }
         val preferredEndPaddingPx = with(density) { if (landscapeControls && !compactLayout) 16.dp.roundToPx() else 0 }
         val endPaddingPx = minOf(preferredEndPaddingPx, (constraints.maxWidth - coreWidthPx).coerceAtLeast(0))
         val endPadding = with(density) { endPaddingPx.toDp() }
         val coreSpacingPx = with(density) { coreSpacing.roundToPx() }
-        val inline = landscapeControls && showActionRow &&
+        val inline = landscapeControls &&
             constraints.maxWidth >= actionWidthPx + coreWidthPx + coreSpacingPx * 4 + preferredEndPaddingPx
         // 按整数像素分配间距，避免四个小数 dp 间距分别取整后挤窄末尾按钮。
         val availableSpacing = with(density) {
@@ -215,7 +217,9 @@ internal fun PlaybackControlsLayout(
                     ((constraints.maxWidth - actionWidthPx - coreWidthPx - endPaddingPx).coerceAtLeast(0) / 4).toDp()
                 }
                 minOf(
-                    phoneLandscapeCoreButtonSpacing(availableWidth, actionButtonSize, actionSpacing, coreButtonSize, playButtonSize),
+                    phoneLandscapeCoreButtonSpacing(
+                        availableWidth, actionButtonSize, actionSpacing, actionButtonCount, coreButtonSize, playButtonSize
+                    ),
                     maximumSpacing,
                 )
             } else coreSpacing
@@ -227,8 +231,7 @@ internal fun PlaybackControlsLayout(
                     modifier = actionRowModifier,
                     horizontalArrangement = Arrangement.spacedBy(actionSpacing),
                     verticalAlignment = Alignment.CenterVertically,
-                    content = actions,
-                )
+                ) { actions(actionButtonSize) }
                 Spacer(Modifier.weight(1f))
                 Row(
                     modifier = coreControlsModifier.padding(end = endPadding),
@@ -238,28 +241,35 @@ internal fun PlaybackControlsLayout(
                 )
             }
         } else {
+            val preferredActionPadding = if (landscapeControls) 0.dp else if (compactLayout) 8.dp else 16.dp
+            val actionPaddingPx = minOf(
+                with(density) { preferredActionPadding.roundToPx() },
+                (constraints.maxWidth - preferredActionWidthPx).coerceAtLeast(0) / 2
+            )
+            val actionPadding = with(density) { actionPaddingPx.toDp() }
+            val fittedActionButtonSize = minOf(
+                actionButtonSize,
+                with(density) { ((constraints.maxWidth - actionPaddingPx * 2) / actionButtonCount).toDp() }
+            )
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(
-                    if (!showActionRow) 12.dp else if (compactLayout || landscapeControls) 8.dp else 20.dp
+                    if (compactLayout || landscapeControls) 8.dp else 20.dp
                 ),
             ) {
-                if (showActionRow) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth()
-                            .padding(horizontal = if (landscapeControls) 0.dp else if (compactLayout) 8.dp else 16.dp)
-                            .then(actionRowModifier),
-                        horizontalArrangement = Arrangement.SpaceAround,
-                        verticalAlignment = Alignment.CenterVertically,
-                        content = actions,
-                    )
-                }
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .padding(horizontal = actionPadding)
+                        .then(actionRowModifier),
+                    horizontalArrangement = Arrangement.SpaceAround,
+                    verticalAlignment = Alignment.CenterVertically
+                ) { actions(fittedActionButtonSize) }
                 Row(
                     modifier = Modifier.fillMaxWidth().then(coreControlsModifier).padding(end = endPadding),
-                    horizontalArrangement = when {
-                        landscapeControls -> Arrangement.spacedBy(minOf(coreSpacing, availableSpacing), Alignment.End)
-                        showActionRow -> Arrangement.SpaceBetween
-                        else -> Arrangement.spacedBy(minOf(25.dp, availableSpacing), Alignment.CenterHorizontally)
+                    horizontalArrangement = if (landscapeControls) {
+                        Arrangement.spacedBy(minOf(coreSpacing, availableSpacing), Alignment.End)
+                    } else {
+                        Arrangement.SpaceBetween
                     },
                     verticalAlignment = Alignment.CenterVertically,
                     content = core,
@@ -273,12 +283,13 @@ internal fun phoneLandscapeCoreButtonSpacing(
     availableWidth: Dp,
     actionButtonSize: Dp,
     actionSpacing: Dp,
+    actionButtonCount: Int,
     coreButtonSize: Dp,
     playButtonSize: Dp
 ): Dp {
     if (!availableWidth.value.isFinite()) return 2.dp
 
-    val actionButtonsWidth = actionButtonSize.value * 3f + actionSpacing.value * 2f
+    val actionButtonsWidth = actionButtonSize.value * actionButtonCount + actionSpacing.value * (actionButtonCount - 1)
     val coreButtonsWidth = coreButtonSize.value * 4f + playButtonSize.value
     val freeWidth = availableWidth.value - actionButtonsWidth - coreButtonsWidth
     return (freeWidth / 4f).coerceIn(2f, 18f).dp
@@ -286,16 +297,14 @@ internal fun phoneLandscapeCoreButtonSpacing(
 
 @Composable
 private fun PlaybackActionButtons(
-    playback: PlaybackSnapshot,
     isFavorite: Boolean,
     viewModel: PlayerViewModel,
     onShowPlaylistPicker: () -> Unit,
     onShowQueue: () -> Unit,
-    onManageTags: () -> Unit,
-    sliceUiState: SliceUiState,
+    onOpenAlbumDetail: (() -> Unit)?,
+    onShowSleepTimer: () -> Unit,
     actionButtonSize: Dp,
     actionIconSize: Dp,
-    landscapeControls: Boolean,
     contentColor: Color
 ) {
     IconButton(
@@ -309,6 +318,21 @@ private fun PlaybackActionButtons(
             tint = if (isFavorite) Color.Red else contentColor.copy(alpha = 0.8f),
             modifier = Modifier.size(actionIconSize)
         )
+    }
+
+    if (onOpenAlbumDetail != null) {
+        IconButton(
+            onClick = onOpenAlbumDetail,
+            modifier = Modifier.size(actionButtonSize),
+            colors = IconButtonDefaults.iconButtonColors(contentColor = contentColor)
+        ) {
+            Icon(
+                Icons.Outlined.LibraryMusic,
+                contentDescription = appString(R.string.ui_album_details),
+                tint = contentColor.copy(alpha = 0.8f),
+                modifier = Modifier.size(actionIconSize)
+            )
+        }
     }
 
     IconButton(
@@ -337,60 +361,156 @@ private fun PlaybackActionButtons(
         )
     }
 
-    if (!landscapeControls) {
-        val isOnlineMedia = playback.currentMediaItem.isOnlineMedia()
-        IconButton(
-            onClick = {
-                if (isOnlineMedia) viewModel.showOnlineTagManageUnsupported() else onManageTags()
-            },
-            modifier = Modifier.size(actionButtonSize),
-            colors = IconButtonDefaults.iconButtonColors(contentColor = contentColor)
-        ) {
-            Icon(
-                imageVector = if (isOnlineMedia) Icons.AutoMirrored.Outlined.LabelOff else Icons.AutoMirrored.Rounded.Label,
-                contentDescription = appString(R.string.ui_tag_management),
-                tint = contentColor.copy(alpha = if (isOnlineMedia) 0.38f else 0.8f),
-                modifier = Modifier.size(actionIconSize)
+    PlayerSleepTimerAction(
+        onClick = onShowSleepTimer,
+        buttonSize = actionButtonSize,
+        iconSize = actionIconSize,
+        iconColor = contentColor
+    )
+}
+
+@Composable
+internal fun PlayerSleepTimerAction(
+    onClick: () -> Unit,
+    buttonSize: Dp = 48.dp,
+    iconSize: Dp = 24.dp,
+    iconColor: Color = AsmrTheme.colorScheme.onSurface
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.size(buttonSize),
+        colors = IconButtonDefaults.iconButtonColors(contentColor = iconColor)
+    ) {
+        Icon(
+            Icons.Rounded.Timer,
+            contentDescription = appString(R.string.ui_player_sleep_timer),
+            tint = iconColor.copy(alpha = 0.8f),
+            modifier = Modifier.size(iconSize)
+        )
+    }
+}
+
+@Composable
+internal fun PlayerMoreActions(
+    onShowEqualizer: () -> Unit,
+    onToggleSliceMode: () -> Unit,
+    sliceModeEnabled: Boolean,
+    onManageTags: () -> Unit,
+    floatingLyricsControl: FloatingLyricsControl,
+    accentColor: Color = AsmrTheme.colorScheme.primaryStrong
+) {
+    val colors = AsmrTheme.colorScheme
+    val density = LocalDensity.current
+    val menuPosition = remember(density) {
+        with(density) {
+            ThemedDropdownMenuPositionProvider(
+                gap = 6.dp.roundToPx(),
+                margin = 12.dp.roundToPx(),
+                horizontalAlignment = Alignment.End,
+                preferAbove = true
             )
         }
     }
-
-    if (!landscapeControls) {
-        val sliceEnabled = sliceUiState.sliceModeEnabled
-        val tint by animateColorAsState(
-            targetValue = contentColor.copy(alpha = if (sliceEnabled) 1f else 0.55f),
-            animationSpec = tween(240, easing = FastOutSlowInEasing),
-            label = "sliceModeTint"
-        )
-        IconButton(
-            onClick = { viewModel.toggleSliceMode() },
-            modifier = Modifier
-                .size(actionButtonSize)
-                .semantics {
-                    selected = sliceEnabled
-                    stateDescription = if (sliceEnabled) appString(R.string.ui_enabled) else appString(R.string.ui_disabled)
-                },
-            colors = IconButtonDefaults.iconButtonColors(contentColor = contentColor)
-        ) {
-            Box(
-                modifier = Modifier.size(actionIconSize + 8.dp),
-                contentAlignment = Alignment.Center
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = !expanded }) {
+            Icon(
+                Icons.Rounded.MoreHoriz,
+                contentDescription = appString(R.string.ui_more_actions),
+                tint = colors.onSurface.copy(alpha = if (expanded) 1f else 0.8f),
+                modifier = Modifier.size(24.dp)
+            )
+        }
+        if (expanded) {
+            Popup(
+                popupPositionProvider = menuPosition,
+                onDismissRequest = { expanded = false },
+                properties = PopupProperties(focusable = true)
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_segment),
-                    contentDescription = appString(R.string.ui_slice_play),
-                    tint = tint,
-                    modifier = Modifier.size(actionIconSize)
-                )
-                if (sliceEnabled) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .size(width = 12.dp, height = 2.dp)
-                            .background(contentColor, RoundedCornerShape(1.dp))
-                    )
+                val panelColor = lerp(colors.surface, accentColor, if (colors.isDark) 0.24f else 0.12f)
+                val itemIconColor = lerp(colors.onSurface, accentColor, 0.36f)
+                Surface(
+                    modifier = Modifier.width(144.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    color = panelColor.copy(alpha = 0.96f),
+                    contentColor = colors.onSurface,
+                    shadowElevation = 6.dp,
+                    border = BorderStroke(1.dp, colors.onSurface.copy(alpha = 0.16f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(5.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        PlayerMoreAction(
+                            rememberVectorPainter(Icons.Rounded.Tune),
+                            appString(R.string.ui_player_sound_effects),
+                            itemIconColor
+                        ) {
+                            expanded = false
+                            onShowEqualizer()
+                        }
+                        PlayerMoreAction(
+                            icon = painterResource(R.drawable.ic_segment),
+                            label = appString(R.string.ui_slice_play),
+                            iconColor = itemIconColor,
+                            checked = sliceModeEnabled
+                        ) {
+                            expanded = false
+                            onToggleSliceMode()
+                        }
+                        PlayerMoreAction(
+                            rememberVectorPainter(Icons.AutoMirrored.Rounded.Label),
+                            appString(R.string.ui_label),
+                            itemIconColor
+                        ) {
+                            expanded = false
+                            onManageTags()
+                        }
+                        PlayerMoreAction(
+                            icon = rememberVectorPainter(Icons.Rounded.Subtitles),
+                            label = appString(R.string.ui_player_floating_lyrics),
+                            iconColor = itemIconColor,
+                            checked = floatingLyricsControl.checked
+                        ) {
+                            expanded = false
+                            floatingLyricsControl.onCheckedChange(!floatingLyricsControl.checked)
+                        }
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PlayerMoreAction(
+    icon: Painter,
+    label: String,
+    iconColor: Color,
+    checked: Boolean? = null,
+    onClick: () -> Unit
+) {
+    val interaction = if (checked == null) {
+        Modifier.clickable(role = Role.Button, onClick = onClick)
+    } else {
+        Modifier.toggleable(value = checked, role = Role.Checkbox, onValueChange = { onClick() })
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 38.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .then(interaction)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = iconColor, modifier = Modifier.size(18.dp))
+        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+        if (checked == true) {
+            Icon(Icons.Rounded.Check, contentDescription = null, tint = iconColor, modifier = Modifier.size(16.dp))
+        } else if (checked == false) {
+            Spacer(Modifier.size(16.dp))
         }
     }
 }
@@ -588,6 +708,9 @@ internal fun NowPlayingLyricsPreview(
     currentPosition: Long,
     onOpenLyrics: () -> Unit,
     colors: LyricReadableColors,
+    onReloadLyrics: (() -> Unit)? = null,
+    lyricsLoading: Boolean = false,
+    lyricsReloading: Boolean = false,
     interactionEnabled: Boolean = true,
     highlightFontSizeSp: Float = 24f,
     multilineEnabled: Boolean = false,
@@ -602,9 +725,30 @@ internal fun NowPlayingLyricsPreview(
     marqueeCurrentLine: Boolean = false,
     contentTopPadding: Dp = 0.dp,
     onCurrentLineAnchorChanged: ((Float) -> Unit)? = null,
-    emptyText: String = appString(R.string.ui_there_are_no_synchronized_lyrics_in_the_current),
     modifier: Modifier = Modifier
 ) {
+    val density = LocalDensity.current
+    val contentTopPaddingPx = with(density) { contentTopPadding.roundToPx() }
+    val anchorModifier = if (onCurrentLineAnchorChanged == null) Modifier else {
+        Modifier.onGloballyPositioned { coordinates ->
+            onCurrentLineAnchorChanged(coordinates.boundsInRoot().top + contentTopPaddingPx)
+        }
+    }
+    if (lyrics.isEmpty()) {
+        Box(
+            modifier = modifier.then(anchorModifier).padding(top = contentTopPadding),
+            contentAlignment = if (centered) Alignment.TopCenter else Alignment.TopStart
+        ) {
+            NowPlayingEmptyLyrics(
+                onRefresh = onReloadLyrics,
+                isLoading = lyricsLoading,
+                isReloading = lyricsReloading,
+                interactionEnabled = interactionEnabled
+            )
+        }
+        return
+    }
+
     val sortedLyrics = remember(lyrics) {
         if (lyrics.zipWithNext().all { (first, second) -> first.startMs <= second.startMs }) {
             lyrics
@@ -613,24 +757,14 @@ internal fun NowPlayingLyricsPreview(
         }
     }
     val indexFinder = remember(sortedLyrics) { SubtitleIndexFinder(sortedLyrics) }
-    val activeIndex = remember(currentPosition, indexFinder, sortedLyrics) {
-        if (sortedLyrics.isEmpty()) {
-            -1
-        } else {
-            indexFinder.findActiveIndex(currentPosition).coerceAtLeast(0)
-        }
+    val activeIndex = remember(currentPosition, indexFinder) {
+        indexFinder.findActiveIndex(currentPosition).coerceAtLeast(0)
     }
     val candidateLimit = if (multilineEnabled) 0 else upcomingCount?.coerceAtLeast(0) ?: if (tabletLayout) 8 else 6
-    val sourceContent = remember(sortedLyrics, activeIndex, emptyText, candidateLimit) {
-        val currentEntry = sortedLyrics.getOrNull(activeIndex)
-        val current = currentEntry
-            ?.text
-            ?.let(::normalizeMultilineText)
-            .orEmpty()
-            .ifBlank { emptyText }
-        val currentDurationMs = currentEntry
-            ?.let { (it.endMs - it.startMs).coerceAtLeast(0L) }
-            ?: 0L
+    val sourceContent = remember(sortedLyrics, activeIndex, candidateLimit) {
+        val currentEntry = sortedLyrics[activeIndex]
+        val current = normalizeMultilineText(currentEntry.text)
+        val currentDurationMs = (currentEntry.endMs - currentEntry.startMs).coerceAtLeast(0L)
         val upcoming = (1..candidateLimit).mapNotNull { offset ->
             val lyricIndex = activeIndex + offset
             val text = sortedLyrics
@@ -650,12 +784,6 @@ internal fun NowPlayingLyricsPreview(
             currentDurationMs = currentDurationMs,
             upcoming = upcoming
         )
-    }
-    val isDark = AsmrTheme.colorScheme.isDark
-    val previewColors = remember(colors, sourceContent.current, emptyText, isDark) {
-        if (sourceContent.current == emptyText) {
-            colors.copy(activeText = playerSupportingTextColor(isDark))
-        } else colors
     }
     val typographyMetrics = remember(largeTypography, highlightFontSizeSp) {
         nowPlayingLyricTypographyMetrics(largeTypography, highlightFontSizeSp)
@@ -678,17 +806,13 @@ internal fun NowPlayingLyricsPreview(
     if (multilineEnabled) {
         NowPlayingMultilineLyrics(
             text = sourceContent.current,
-            cueKey = sortedLyrics.getOrNull(activeIndex),
+            cueKey = sortedLyrics[activeIndex],
             style = currentStyle,
-            colors = previewColors,
+            colors = colors,
             centered = centered,
             interactionEnabled = interactionEnabled,
             onOpenLyrics = onOpenLyrics,
-            modifier = modifier.then(
-                if (onCurrentLineAnchorChanged != null) {
-                    Modifier.onGloballyPositioned { onCurrentLineAnchorChanged(it.boundsInRoot().top) }
-                } else Modifier
-            )
+            modifier = modifier.then(anchorModifier)
         )
         return
     }
@@ -697,25 +821,12 @@ internal fun NowPlayingLyricsPreview(
         lineHeight = typographyMetrics.upcomingLineHeightSp.sp,
         fontWeight = FontWeight.Normal
     )
-    val density = LocalDensity.current
     val textMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
-    val contentTopPaddingPx = with(density) { contentTopPadding.roundToPx() }
     val verticalSpacingPx = with(density) { verticalSpacing.roundToPx() }
     val dividerHeightPx = with(density) { 2.dp.roundToPx() }
 
     BoxWithConstraints(
-        modifier = modifier
-            .then(
-                if (onCurrentLineAnchorChanged != null) {
-                    Modifier.onGloballyPositioned { coordinates ->
-                        onCurrentLineAnchorChanged(
-                            coordinates.boundsInRoot().top + contentTopPaddingPx
-                        )
-                    }
-                } else {
-                    Modifier
-                }
-            )
+        modifier = modifier.then(anchorModifier)
             .clickable(enabled = interactionEnabled) { onOpenLyrics() }
     ) {
         val visibleUpcomingCount = remember(
@@ -1001,7 +1112,7 @@ internal fun NowPlayingLyricsPreview(
                             text = line.text,
                             durationMs = line.durationMs,
                             style = currentStyle,
-                            colors = previewColors,
+                            colors = colors,
                             fontWeight = currentFontWeight,
                             modifier = lineModifier
                         )
@@ -1009,7 +1120,7 @@ internal fun NowPlayingLyricsPreview(
                         Text(
                             text = line.text,
                             style = if (renderAsCurrent) currentStyle else upcomingStyle,
-                            color = if (renderAsCurrent) previewColors.activeText else colors.inactiveText,
+                            color = if (renderAsCurrent) colors.activeText else colors.inactiveText,
                             modifier = lineModifier,
                             textAlign = textAlign,
                             maxLines = if (renderAsCurrent) currentMaxLines else upcomingMaxLines,
