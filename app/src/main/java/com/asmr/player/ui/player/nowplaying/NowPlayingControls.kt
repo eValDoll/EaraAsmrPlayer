@@ -734,13 +734,16 @@ internal fun NowPlayingLyricsPreview(
         }
     }
     if (lyrics.isEmpty()) {
-        Box(
+        EmptyLyricsRefreshArea(
+            isLoading = lyricsLoading,
+            onRefresh = onReloadLyrics.takeIf { interactionEnabled },
             modifier = modifier.then(anchorModifier).padding(top = contentTopPadding),
             contentAlignment = if (centered) Alignment.TopCenter else Alignment.TopStart
-        ) {
+        ) { pullMotion ->
             NowPlayingEmptyLyrics(
                 isLoading = lyricsLoading,
                 onReloadLyrics = onReloadLyrics,
+                modifier = pullMotion,
                 onOpenLyrics = onOpenLyrics,
                 interactionEnabled = interactionEnabled
             )

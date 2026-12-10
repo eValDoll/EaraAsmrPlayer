@@ -1437,7 +1437,9 @@ internal fun NowPlayingScreen(
         { if (!pendingRouteExit) lyricsViewModel.refreshCurrentLyrics() }
     }
     val reloadLyricsAction = refreshLyricsAction.takeIf { hasLyricsTarget && !isVideo }
-    val refreshLyricsGesture = if (reloadLyricsAction != null && !lyricsState.isLoading && !pendingRouteExit) {
+    val refreshLyricsGesture = if (reloadLyricsAction != null && lyricsState.lyrics.isNotEmpty() &&
+        !lyricsState.isLoading && !pendingRouteExit
+    ) {
         Modifier.subtitleRefreshGesture(reloadLyricsAction)
     } else {
         Modifier
@@ -1824,7 +1826,7 @@ internal fun NowPlayingScreen(
                                         onReloadLyrics = reloadLyricsAction,
                                         lyricsLoading = lyricsState.isLoading,
                                         colors = lyricColors,
-                                        interactionEnabled = !lyricsState.isLoading,
+                                        interactionEnabled = !lyricsState.isLoading && !pendingRouteExit,
                                         highlightFontSizeSp = nowPlayingLyricsSettings.highlightFontSizeSp,
                                         tabletLayout = true,
                                         contentTopPadding = landscapeLayoutMetrics.lyricsTopPadding,
@@ -2000,7 +2002,7 @@ internal fun NowPlayingScreen(
                                     onReloadLyrics = reloadLyricsAction,
                                     lyricsLoading = lyricsState.isLoading,
                                     colors = lyricColors,
-                                    interactionEnabled = !lyricsState.isLoading,
+                                    interactionEnabled = !lyricsState.isLoading && !pendingRouteExit,
                                     highlightFontSizeSp = nowPlayingLyricsSettings.highlightFontSizeSp,
                                     compactHeight = landscapeLayoutMetrics.compactHeight,
                                     contentTopPadding = landscapeLayoutMetrics.lyricsTopPadding,
@@ -2366,31 +2368,40 @@ internal fun NowPlayingScreen(
                                     contentAlignment = Alignment.Center
                                 ) lyricsArea@{
                                     if (lyricsState.lyrics.isEmpty()) {
-                                        Column(
-                                            modifier = Modifier.fillMaxSize().padding(horizontal = portraitContentHorizontalPadding),
-                                            horizontalAlignment = Alignment.CenterHorizontally
-                                        ) {
-                                            Spacer(modifier = Modifier.weight(1f))
-                                            NowPlayingEmptyLyrics(
-                                                isLoading = lyricsState.isLoading,
-                                                onReloadLyrics = reloadLyricsAction,
-                                                onOpenLyrics = showLyricsSurface,
-                                                interactionEnabled = !pendingRouteExit
-                                            )
-                                            Box(
-                                                modifier = Modifier.weight(1f),
-                                                contentAlignment = Alignment.TopCenter
+                                        EmptyLyricsRefreshArea(
+                                            isLoading = lyricsState.isLoading,
+                                            onRefresh = reloadLyricsAction.takeUnless { pendingRouteExit },
+                                            modifier = Modifier.fillMaxSize()
+                                        ) { pullMotion ->
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .then(pullMotion)
+                                                    .padding(horizontal = portraitContentHorizontalPadding),
+                                                horizontalAlignment = Alignment.CenterHorizontally
                                             ) {
-                                                if (!lyricsState.isLoading && openManualLyricsAction != null &&
-                                                    (expandedLyricsActive || expandedLyricsAlpha > 0.001f)
+                                                Spacer(modifier = Modifier.weight(1f))
+                                                NowPlayingEmptyLyrics(
+                                                    isLoading = lyricsState.isLoading,
+                                                    onReloadLyrics = reloadLyricsAction,
+                                                    onOpenLyrics = showLyricsSurface,
+                                                    interactionEnabled = !pendingRouteExit
+                                                )
+                                                Box(
+                                                    modifier = Modifier.weight(1f),
+                                                    contentAlignment = Alignment.TopCenter
                                                 ) {
-                                                    NowPlayingAddLyricsButton(
-                                                        onClick = openManualLyricsAction,
-                                                        enabled = lyricsExpandedInteractionEnabled,
-                                                        modifier = Modifier
-                                                            .padding(top = 14.dp)
-                                                            .graphicsLayer { alpha = expandedLyricsAlpha }
-                                                    )
+                                                    if (!lyricsState.isLoading && openManualLyricsAction != null &&
+                                                        (expandedLyricsActive || expandedLyricsAlpha > 0.001f)
+                                                    ) {
+                                                        NowPlayingAddLyricsButton(
+                                                            onClick = openManualLyricsAction,
+                                                            enabled = lyricsExpandedInteractionEnabled,
+                                                            modifier = Modifier
+                                                                .padding(top = 14.dp)
+                                                                .graphicsLayer { alpha = expandedLyricsAlpha }
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -2561,6 +2572,7 @@ internal fun NowPlayingScreen(
                         onAddLyrics = openManualLyricsAction,
                         onReloadLyrics = reloadLyricsAction,
                         transparentTimelineControls = true,
+                        interactionEnabled = !pendingRouteExit,
                         contentKey = lyricsState.contentKey,
                         contentVisible = !lyricsState.isLoading,
                         modifier = Modifier

@@ -240,14 +240,20 @@ internal fun NowPlayingLyricsSurface(
             )
         }
         if (lyrics.isEmpty()) {
-            Column(
-                modifier = Modifier.align(Alignment.Center).padding(horizontal = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                NowPlayingEmptyLyrics(isLoading = !contentVisible, onReloadLyrics = onReloadLyrics)
-                if (contentVisible && onAddLyrics != null) {
-                    Spacer(modifier = Modifier.height(14.dp))
-                    NowPlayingAddLyricsButton(onClick = onAddLyrics, enabled = effectiveInteractionEnabled)
+            EmptyLyricsRefreshArea(
+                isLoading = !contentVisible,
+                onRefresh = onReloadLyrics.takeIf { interactionEnabled },
+                modifier = Modifier.fillMaxSize()
+            ) { pullMotion ->
+                Column(
+                    modifier = pullMotion.padding(horizontal = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    NowPlayingEmptyLyrics(isLoading = !contentVisible, onReloadLyrics = onReloadLyrics)
+                    if (contentVisible && onAddLyrics != null) {
+                        Spacer(modifier = Modifier.height(14.dp))
+                        NowPlayingAddLyricsButton(onClick = onAddLyrics, enabled = effectiveInteractionEnabled)
+                    }
                 }
             }
         } else {
