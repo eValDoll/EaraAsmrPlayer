@@ -9,11 +9,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
@@ -38,20 +36,12 @@ class PlayerSupportingTextTest {
     val compose = createEaraComposeRule()
 
     @Test
-    fun emptyLyricsShowsNeutralTextAndReloadsInBothLayouts() {
+    fun emptyLyricsShowsNeutralTextWithoutAReloadButtonInBothLayouts() {
         val surfaceCase = mutableStateOf(surfaceCases.first())
         val expanded = mutableStateOf(false)
-        val reloadAvailable = mutableStateOf(true)
-        var reloads = 0
-        var lyricPageOpens = 0
         compose.setContent {
             PlayerTextTheme(surfaceCase.value) {
                 val colors = rememberLyricReadableColors(accentColor = AsmrTheme.colorScheme.primary)
-                val onReload: (() -> Unit)? = if (reloadAvailable.value) {
-                    { reloads++ }
-                } else {
-                    null
-                }
                 Box(modifier = Modifier.fillMaxWidth().height(240.dp)) {
                     if (expanded.value) {
                         NowPlayingLyricsSurface(
@@ -62,15 +52,13 @@ class PlayerSupportingTextTest {
                             spectrumColor = Color.Magenta,
                             lyricsPageSettings = LyricsPageSettings(),
                             onSeekTo = {},
-                            onReloadLyrics = onReload,
                         )
                     } else {
                         NowPlayingLyricsPreview(
                             lyrics = emptyList(),
                             currentPosition = 0L,
-                            onOpenLyrics = { lyricPageOpens++ },
+                            onOpenLyrics = {},
                             colors = colors,
-                            onReloadLyrics = onReload,
                         )
                     }
                 }
@@ -80,26 +68,15 @@ class PlayerSupportingTextTest {
         val emptyLabelSize = textStyle("暂无歌词").fontSize
         surfaceCases.forEach { case ->
             listOf(false, true).forEach { useExpandedLayout ->
-                listOf(false, true).forEach { canReload ->
-                    compose.runOnIdle {
-                        surfaceCase.value = case
-                        expanded.value = useExpandedLayout
-                        reloadAvailable.value = canReload
-                    }
-                    val style = textStyle("暂无歌词")
-                    assertEquals(emptyLabelSize, style.fontSize)
-                    assertEquals(case.expectedTextColor, style.color)
+                compose.runOnIdle {
+                    surfaceCase.value = case
+                    expanded.value = useExpandedLayout
                 }
+                val style = textStyle("暂无歌词")
+                assertEquals(emptyLabelSize, style.fontSize)
+                assertEquals(case.expectedTextColor, style.color)
+                compose.onNodeWithContentDescription("重新加载字幕").assertDoesNotExist()
             }
-        }
-        listOf(false, true).forEach { useExpandedLayout ->
-            compose.runOnIdle { expanded.value = useExpandedLayout }
-            compose.onNodeWithText("重新加载字幕").assertDoesNotExist()
-            compose.onNodeWithContentDescription("重新加载字幕").performTouchInput { click() }
-        }
-        compose.runOnIdle {
-            assertEquals(2, reloads)
-            assertEquals(0, lyricPageOpens)
         }
     }
 

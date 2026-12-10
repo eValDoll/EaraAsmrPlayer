@@ -128,53 +128,22 @@ internal fun PlayerSurfaceHeader(
 }
 
 @Composable
-private fun SubtitleReloadButton(isLoading: Boolean, onClick: () -> Unit) {
-    val tint = AsmrTheme.colorScheme.onSurface
-    IconButton(
-        onClick = onClick,
-        enabled = !isLoading,
-        modifier = Modifier.size(40.dp)
-    ) {
-        if (isLoading) {
-            CircularProgressIndicator(modifier = Modifier.size(18.dp), color = tint, strokeWidth = 2.dp)
-        } else {
-            Icon(
-                Icons.Rounded.Refresh,
-                contentDescription = appString(R.string.ui_refresh_lyrics),
-                modifier = Modifier.size(22.dp),
-                tint = tint
-            )
-        }
-    }
-}
-
-@Composable
 internal fun NowPlayingEmptyLyrics(
-    isLoading: Boolean,
-    onReloadLyrics: (() -> Unit)?,
     modifier: Modifier = Modifier,
     onOpenLyrics: (() -> Unit)? = null,
     interactionEnabled: Boolean = true
 ) {
-    Row(
+    Text(
+        text = appString(R.string.ui_no_lyrics_yet),
         modifier = if (onOpenLyrics == null) modifier else {
-            modifier.clickable(enabled = interactionEnabled && !isLoading, onClick = onOpenLyrics)
+            modifier
+                .clickable(enabled = interactionEnabled, onClick = onOpenLyrics)
+                .heightIn(min = 40.dp)
+                .wrapContentHeight()
         },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        if (!isLoading) {
-            Text(
-                text = appString(R.string.ui_no_lyrics_yet),
-                modifier = Modifier.weight(1f, fill = false),
-                style = MaterialTheme.typography.bodyMedium,
-                color = playerSupportingTextColor(AsmrTheme.colorScheme.isDark)
-            )
-        }
-        if (onReloadLyrics != null) {
-            SubtitleReloadButton(isLoading = isLoading, onClick = onReloadLyrics)
-        }
-    }
+        style = MaterialTheme.typography.bodyMedium,
+        color = playerSupportingTextColor(AsmrTheme.colorScheme.isDark)
+    )
 }
 
 @Composable
@@ -210,7 +179,7 @@ internal fun NowPlayingLyricsSurface(
     onSeekTo: (Long) -> Unit,
     onTimelinePlay: ((Long) -> Unit)? = null,
     onAddLyrics: (() -> Unit)? = null,
-    onReloadLyrics: (() -> Unit)? = null,
+    emptyLyricsMotion: Modifier = Modifier,
     transparentTimelineControls: Boolean = false,
     interactionEnabled: Boolean = true,
     stableFocusAnchor: Boolean = false,
@@ -240,17 +209,13 @@ internal fun NowPlayingLyricsSurface(
             )
         }
         if (lyrics.isEmpty()) {
-            EmptyLyricsRefreshArea(
-                isLoading = !contentVisible,
-                onRefresh = onReloadLyrics.takeIf { interactionEnabled },
-                modifier = Modifier.fillMaxSize()
-            ) { pullMotion ->
+            if (contentVisible) {
                 Column(
-                    modifier = pullMotion.padding(horizontal = 24.dp),
+                    modifier = Modifier.align(Alignment.Center).then(emptyLyricsMotion).padding(horizontal = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    NowPlayingEmptyLyrics(isLoading = !contentVisible, onReloadLyrics = onReloadLyrics)
-                    if (contentVisible && onAddLyrics != null) {
+                    NowPlayingEmptyLyrics()
+                    if (onAddLyrics != null) {
                         Spacer(modifier = Modifier.height(14.dp))
                         NowPlayingAddLyricsButton(onClick = onAddLyrics, enabled = effectiveInteractionEnabled)
                     }

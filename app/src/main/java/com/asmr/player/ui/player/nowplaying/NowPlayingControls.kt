@@ -708,7 +708,7 @@ internal fun NowPlayingLyricsPreview(
     currentPosition: Long,
     onOpenLyrics: () -> Unit,
     colors: LyricReadableColors,
-    onReloadLyrics: (() -> Unit)? = null,
+    emptyLyricsMotion: Modifier = Modifier,
     lyricsLoading: Boolean = false,
     interactionEnabled: Boolean = true,
     highlightFontSizeSp: Float = 24f,
@@ -734,19 +734,17 @@ internal fun NowPlayingLyricsPreview(
         }
     }
     if (lyrics.isEmpty()) {
-        EmptyLyricsRefreshArea(
-            isLoading = lyricsLoading,
-            onRefresh = onReloadLyrics.takeIf { interactionEnabled },
+        Box(
             modifier = modifier.then(anchorModifier).padding(top = contentTopPadding),
             contentAlignment = if (centered) Alignment.TopCenter else Alignment.TopStart
-        ) { pullMotion ->
-            NowPlayingEmptyLyrics(
-                isLoading = lyricsLoading,
-                onReloadLyrics = onReloadLyrics,
-                modifier = pullMotion,
-                onOpenLyrics = onOpenLyrics,
-                interactionEnabled = interactionEnabled
-            )
+        ) {
+            if (!lyricsLoading) {
+                NowPlayingEmptyLyrics(
+                    modifier = emptyLyricsMotion,
+                    onOpenLyrics = onOpenLyrics,
+                    interactionEnabled = interactionEnabled
+                )
+            }
         }
         return
     }

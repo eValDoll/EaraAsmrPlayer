@@ -1437,9 +1437,17 @@ internal fun NowPlayingScreen(
         { if (!pendingRouteExit) lyricsViewModel.refreshCurrentLyrics() }
     }
     val reloadLyricsAction = refreshLyricsAction.takeIf { hasLyricsTarget && !isVideo }
-    val refreshLyricsGesture = if (reloadLyricsAction != null && lyricsState.lyrics.isNotEmpty() &&
-        !lyricsState.isLoading && !pendingRouteExit
-    ) {
+    val latestLyricsLoading = rememberUpdatedState(lyricsState.isLoading)
+    val pullScope = rememberCoroutineScope()
+    val subtitlePull = remember(pullScope) { SubtitleRefreshPullMotion(pullScope) { latestLyricsLoading.value } }
+    val pullDownRefreshAvailable = reloadLyricsAction != null && lyricsState.lyrics.isEmpty()
+    val refreshEnabled = !lyricsState.isLoading && !pendingRouteExit
+    val pullDownRefreshGesture = if (reloadLyricsAction != null && refreshEnabled && pullDownRefreshAvailable) {
+        Modifier.pullToRefreshSubtitles(subtitlePull, surfaceMode == NowPlayingSurfaceMode.LYRICS, reloadLyricsAction)
+    } else {
+        Modifier
+    }
+    val refreshLyricsGesture = if (reloadLyricsAction != null && refreshEnabled && !pullDownRefreshAvailable) {
         Modifier.subtitleRefreshGesture(reloadLyricsAction)
     } else {
         Modifier
@@ -1606,7 +1614,7 @@ internal fun NowPlayingScreen(
             LocalAsmrColorScheme provides playerContentColors,
             androidx.compose.material3.LocalContentColor provides playerContentColors.onSurface
         ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize().then(pullDownRefreshGesture)) {
             PlayerSurfaceHeader(
                 title = sharedHeaderTitle,
                 isLandscape = isLandscape,
@@ -1815,6 +1823,7 @@ internal fun NowPlayingScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxWidth()
+                                    .then(if (renderVideoSurface && pullDownRefreshAvailable) subtitlePull.playerAreaModifier else Modifier)
                                     .then(infoMotion),
                                 contentAlignment = Alignment.CenterStart
                             ) {
@@ -1823,7 +1832,7 @@ internal fun NowPlayingScreen(
                                         lyrics = lyricsState.lyrics,
                                         currentPosition = progress.positionMs,
                                         onOpenLyrics = showLyricsSurface,
-                                        onReloadLyrics = reloadLyricsAction,
+                                        emptyLyricsMotion = subtitlePull.contentModifier,
                                         lyricsLoading = lyricsState.isLoading,
                                         colors = lyricColors,
                                         interactionEnabled = !lyricsState.isLoading && !pendingRouteExit,
@@ -1991,6 +2000,7 @@ internal fun NowPlayingScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
+                                .then(if (renderVideoSurface && pullDownRefreshAvailable) subtitlePull.playerAreaModifier else Modifier)
                                 .then(lyricsMotion),
                             contentAlignment = Alignment.CenterStart
                         ) {
@@ -1999,7 +2009,7 @@ internal fun NowPlayingScreen(
                                     lyrics = lyricsState.lyrics,
                                     currentPosition = progress.positionMs,
                                     onOpenLyrics = showLyricsSurface,
-                                    onReloadLyrics = reloadLyricsAction,
+                                    emptyLyricsMotion = subtitlePull.contentModifier,
                                     lyricsLoading = lyricsState.isLoading,
                                     colors = lyricColors,
                                     interactionEnabled = !lyricsState.isLoading && !pendingRouteExit,
@@ -2212,6 +2222,7 @@ internal fun NowPlayingScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
+                            .then(if (renderVideoSurface && pullDownRefreshAvailable) subtitlePull.playerAreaModifier else Modifier)
                             .clipToBounds()
                     ) {
                         val portraitTopContentMaxHeight = maxHeight
@@ -2248,6 +2259,7 @@ internal fun NowPlayingScreen(
                                     .nowPlayingHomeLayoutSwipeGesture(
                                         enabled = !isVideo && !pendingRouteExit,
                                         currentMode = nowPlayingHomeLayoutMode,
+                                        pullDownRefreshEnabled = pullDownRefreshAvailable,
                                         onModeChange = changeNowPlayingHomeLayoutMode
                                     ),
                                 contentAlignment = Alignment.Center
@@ -2368,22 +2380,16 @@ internal fun NowPlayingScreen(
                                     contentAlignment = Alignment.Center
                                 ) lyricsArea@{
                                     if (lyricsState.lyrics.isEmpty()) {
-                                        EmptyLyricsRefreshArea(
-                                            isLoading = lyricsState.isLoading,
-                                            onRefresh = reloadLyricsAction.takeUnless { pendingRouteExit },
-                                            modifier = Modifier.fillMaxSize()
-                                        ) { pullMotion ->
+                                        if (!lyricsState.isLoading) {
                                             Column(
                                                 modifier = Modifier
                                                     .fillMaxSize()
-                                                    .then(pullMotion)
+                                                    .then(subtitlePull.contentModifier)
                                                     .padding(horizontal = portraitContentHorizontalPadding),
                                                 horizontalAlignment = Alignment.CenterHorizontally
                                             ) {
                                                 Spacer(modifier = Modifier.weight(1f))
                                                 NowPlayingEmptyLyrics(
-                                                    isLoading = lyricsState.isLoading,
-                                                    onReloadLyrics = reloadLyricsAction,
                                                     onOpenLyrics = showLyricsSurface,
                                                     interactionEnabled = !pendingRouteExit
                                                 )
@@ -2391,7 +2397,7 @@ internal fun NowPlayingScreen(
                                                     modifier = Modifier.weight(1f),
                                                     contentAlignment = Alignment.TopCenter
                                                 ) {
-                                                    if (!lyricsState.isLoading && openManualLyricsAction != null &&
+                                                    if (openManualLyricsAction != null &&
                                                         (expandedLyricsActive || expandedLyricsAlpha > 0.001f)
                                                     ) {
                                                         NowPlayingAddLyricsButton(
@@ -2570,7 +2576,7 @@ internal fun NowPlayingScreen(
                             viewModel.play()
                         },
                         onAddLyrics = openManualLyricsAction,
-                        onReloadLyrics = reloadLyricsAction,
+                        emptyLyricsMotion = subtitlePull.contentModifier,
                         transparentTimelineControls = true,
                         interactionEnabled = !pendingRouteExit,
                         contentKey = lyricsState.contentKey,
@@ -2582,6 +2588,7 @@ internal fun NowPlayingScreen(
                 }
             }
                 }
+                SubtitlePullRefreshIndicator(subtitlePull, Modifier.align(Alignment.TopCenter))
             }
         }
 
