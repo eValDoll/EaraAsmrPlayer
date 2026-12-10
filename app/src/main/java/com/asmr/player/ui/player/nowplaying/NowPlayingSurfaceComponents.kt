@@ -44,8 +44,40 @@ import com.asmr.player.ui.common.HorizontalStereoSpectrum
 import com.asmr.player.ui.common.AsmrImageLoadingPlaceholder
 import com.asmr.player.ui.theme.AsmrTheme
 import com.asmr.player.util.SubtitleEntry
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlin.math.roundToInt
 
+private const val LyricsReloadFeedbackMillis = 500L
+
+internal class LyricsReloadFeedback {
+    var active by mutableStateOf(false)
+        private set
+
+    fun start(): Boolean {
+        if (active) return false
+        active = true
+        return true
+    }
+
+    fun finish() {
+        active = false
+    }
+}
+
+@Composable
+internal fun rememberLyricsReloadFeedback(mediaId: String?, isLoading: Boolean): LyricsReloadFeedback {
+    val feedback = remember(mediaId) { LyricsReloadFeedback() }
+    val latestLoading = rememberUpdatedState(isLoading)
+    LaunchedEffect(feedback, feedback.active) {
+        if (feedback.active) {
+            delay(LyricsReloadFeedbackMillis)
+            snapshotFlow { latestLoading.value }.first { !it }
+            feedback.finish()
+        }
+    }
+    return feedback
+}
 
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
@@ -132,13 +164,15 @@ internal fun PlayerSurfaceHeader(
 internal fun NowPlayingEmptyLyrics(
     onRefresh: (() -> Unit)?,
     isLoading: Boolean,
+    isReloading: Boolean = false,
     interactionEnabled: Boolean = true
 ) {
     val tint = playerSupportingTextColor(AsmrTheme.colorScheme.isDark)
+    val busy = isLoading || isReloading
     Row(
         modifier = if (onRefresh == null) Modifier else {
             Modifier.clickable(
-                enabled = interactionEnabled && !isLoading,
+                enabled = interactionEnabled && !busy,
                 role = Role.Button,
                 onClickLabel = appString(R.string.ui_refresh_lyrics),
                 onClick = onRefresh
@@ -148,13 +182,20 @@ internal fun NowPlayingEmptyLyrics(
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         if (onRefresh != null) {
-            if (isLoading) {
-                CircularProgressIndicator(modifier = Modifier.size(18.dp), color = tint, strokeWidth = 2.dp)
-            } else {
-                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp), tint = tint)
+            Crossfade(
+                targetState = busy,
+                modifier = Modifier.size(18.dp),
+                animationSpec = tween(durationMillis = 140),
+                label = "lyricsReloadIcon"
+            ) { showProgress ->
+                if (showProgress) {
+                    CircularProgressIndicator(modifier = Modifier.fillMaxSize(), color = tint, strokeWidth = 2.dp)
+                } else {
+                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.fillMaxSize(), tint = tint)
+                }
             }
         }
-        if (!isLoading) {
+        if (!isLoading || isReloading) {
             Text(text = appString(R.string.ui_no_lyrics_yet), style = MaterialTheme.typography.bodyMedium, color = tint)
         }
     }
@@ -194,6 +235,7 @@ internal fun NowPlayingLyricsSurface(
     onTimelinePlay: ((Long) -> Unit)? = null,
     onAddLyrics: (() -> Unit)? = null,
     onReloadLyrics: (() -> Unit)? = null,
+    lyricsReloading: Boolean = false,
     transparentTimelineControls: Boolean = false,
     interactionEnabled: Boolean = true,
     stableFocusAnchor: Boolean = false,
@@ -209,7 +251,7 @@ internal fun NowPlayingLyricsSurface(
         animationSpec = tween(durationMillis = if (contentVisible) 220 else 120),
         label = "nowPlayingLyricsSurfaceAlpha"
     )
-    val effectiveInteractionEnabled = interactionEnabled && contentVisible
+    val effectiveInteractionEnabled = interactionEnabled && contentVisible && !lyricsReloading
     BoxWithConstraints(modifier = modifier) {
         if (isLandscape) {
             HorizontalStereoSpectrum(
@@ -227,7 +269,12 @@ internal fun NowPlayingLyricsSurface(
                 modifier = Modifier.align(Alignment.Center).padding(horizontal = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                NowPlayingEmptyLyrics(onReloadLyrics, isLoading = !contentVisible, interactionEnabled = interactionEnabled)
+                NowPlayingEmptyLyrics(
+                    onRefresh = onReloadLyrics,
+                    isLoading = !contentVisible,
+                    isReloading = lyricsReloading,
+                    interactionEnabled = interactionEnabled
+                )
                 if (contentVisible && onAddLyrics != null) {
                     Spacer(modifier = Modifier.height(14.dp))
                     NowPlayingAddLyricsButton(onClick = onAddLyrics, enabled = effectiveInteractionEnabled)

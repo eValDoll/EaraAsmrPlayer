@@ -710,6 +710,7 @@ internal fun NowPlayingLyricsPreview(
     colors: LyricReadableColors,
     onReloadLyrics: (() -> Unit)? = null,
     lyricsLoading: Boolean = false,
+    lyricsReloading: Boolean = false,
     interactionEnabled: Boolean = true,
     highlightFontSizeSp: Float = 24f,
     multilineEnabled: Boolean = false,
@@ -741,6 +742,7 @@ internal fun NowPlayingLyricsPreview(
             NowPlayingEmptyLyrics(
                 onRefresh = onReloadLyrics,
                 isLoading = lyricsLoading,
+                isReloading = lyricsReloading,
                 interactionEnabled = interactionEnabled
             )
         }

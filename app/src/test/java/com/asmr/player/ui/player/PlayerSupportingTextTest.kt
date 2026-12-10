@@ -11,11 +11,17 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
@@ -103,6 +109,55 @@ class PlayerSupportingTextTest {
                 assertEquals(case.expectedTextColor, style.color)
                 compose.onNodeWithContentDescription("重新加载字幕").assertDoesNotExist()
             }
+        }
+    }
+
+    @Test
+    fun reloadFeedbackStaysVisibleForFastAndSlowResults() {
+        val loading = mutableStateOf(false)
+        var reloads = 0
+        compose.setContent {
+            PlayerTextTheme(surfaceCases.first()) {
+                val feedback = rememberLyricsReloadFeedback("track", loading.value)
+                NowPlayingEmptyLyrics(
+                    onRefresh = {
+                        if (feedback.start()) reloads++
+                    },
+                    isLoading = loading.value,
+                    isReloading = feedback.active
+                )
+            }
+        }
+
+        compose.mainClock.autoAdvance = false
+        try {
+            val button = compose.onNodeWithText("暂无歌词")
+            val progress = compose.onNode(
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo),
+                useUnmergedTree = true
+            )
+            val restingBounds = button.getUnclippedBoundsInRoot()
+            button.performClick()
+            compose.mainClock.advanceTimeBy(320)
+            button.assertIsNotEnabled()
+            progress.assertExists()
+            assertEquals(restingBounds, button.getUnclippedBoundsInRoot())
+            button.performTouchInput { click() }
+            compose.mainClock.advanceTimeBy(240)
+            button.assertIsEnabled()
+
+            button.performClick()
+            compose.runOnIdle { loading.value = true }
+            compose.mainClock.advanceTimeBy(600)
+            button.assertIsNotEnabled()
+            assertEquals(restingBounds, button.getUnclippedBoundsInRoot())
+            compose.runOnIdle { loading.value = false }
+            compose.mainClock.advanceTimeBy(192)
+            button.assertIsEnabled()
+            progress.assertDoesNotExist()
+            compose.runOnIdle { assertEquals(2, reloads) }
+        } finally {
+            compose.mainClock.autoAdvance = true
         }
     }
 

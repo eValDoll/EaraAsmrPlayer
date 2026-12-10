@@ -1170,6 +1170,10 @@ internal fun NowPlayingScreen(
     val listenTogetherUiState by viewModel.listenTogetherUiState.collectAsStateWithLifecycle()
     val lyricsState by lyricsViewModel.uiState.collectAsStateWithLifecycle()
     val item = playback.currentMediaItem
+    val lyricsReloadFeedback = rememberLyricsReloadFeedback(item?.mediaId, lyricsState.isLoading)
+    val lyricsReloading = lyricsReloadFeedback.active
+    val lyricsLoading = lyricsState.isLoading && !lyricsReloading
+    val displayedLyrics = if (lyricsReloading) emptyList() else lyricsState.lyrics
     val metadata = item?.mediaMetadata
     val hasLyricsTarget = remember(item) { lyricsTargetContextFromMediaItem(item) != null }
     val albumDestination = remember(item) { item?.playerAlbumDestination() }
@@ -1433,8 +1437,12 @@ internal fun NowPlayingScreen(
             tagViewModel.openForMediaId(item?.mediaId.orEmpty(), metadata?.title?.toString().orEmpty())
         }
     }
-    val reloadLyricsAction = remember(lyricsViewModel) {
-        { if (!pendingRouteExit) lyricsViewModel.refreshCurrentLyrics() }
+    val reloadLyricsAction = remember(lyricsViewModel, lyricsReloadFeedback) {
+        {
+            if (!pendingRouteExit && lyricsReloadFeedback.start()) {
+                lyricsViewModel.refreshCurrentLyrics()
+            }
+        }
     }.takeIf { hasLyricsTarget && !isVideo }
 
     val showLyricsSurface = remember(isVideo) {
@@ -1812,13 +1820,14 @@ internal fun NowPlayingScreen(
                             ) {
                                 PlaybackProgressContent(viewModel, isVideo) { progress ->
                                     NowPlayingLyricsPreview(
-                                        lyrics = lyricsState.lyrics,
+                                        lyrics = displayedLyrics,
                                         currentPosition = progress.positionMs,
                                         onOpenLyrics = showLyricsSurface,
                                         onReloadLyrics = reloadLyricsAction,
-                                        lyricsLoading = lyricsState.isLoading,
+                                        lyricsLoading = lyricsLoading,
+                                        lyricsReloading = lyricsReloading,
                                         colors = lyricColors,
-                                        interactionEnabled = !lyricsState.isLoading && !pendingRouteExit,
+                                        interactionEnabled = !lyricsLoading && !pendingRouteExit,
                                         highlightFontSizeSp = nowPlayingLyricsSettings.highlightFontSizeSp,
                                         tabletLayout = true,
                                         contentTopPadding = landscapeLayoutMetrics.lyricsTopPadding,
@@ -1988,13 +1997,14 @@ internal fun NowPlayingScreen(
                         ) {
                             PlaybackProgressContent(viewModel, isVideo) { progress ->
                                 NowPlayingLyricsPreview(
-                                    lyrics = lyricsState.lyrics,
+                                    lyrics = displayedLyrics,
                                     currentPosition = progress.positionMs,
                                     onOpenLyrics = showLyricsSurface,
                                     onReloadLyrics = reloadLyricsAction,
-                                    lyricsLoading = lyricsState.isLoading,
+                                    lyricsLoading = lyricsLoading,
+                                    lyricsReloading = lyricsReloading,
                                     colors = lyricColors,
-                                    interactionEnabled = !lyricsState.isLoading && !pendingRouteExit,
+                                    interactionEnabled = !lyricsLoading && !pendingRouteExit,
                                     highlightFontSizeSp = nowPlayingLyricsSettings.highlightFontSizeSp,
                                     compactHeight = landscapeLayoutMetrics.compactHeight,
                                     contentTopPadding = landscapeLayoutMetrics.lyricsTopPadding,
@@ -2359,7 +2369,7 @@ internal fun NowPlayingScreen(
                                         .then(lyricsMotion),
                                     contentAlignment = Alignment.Center
                                 ) lyricsArea@{
-                                    if (lyricsState.lyrics.isEmpty()) {
+                                    if (displayedLyrics.isEmpty()) {
                                         Column(
                                             modifier = Modifier
                                                 .fillMaxSize()
@@ -2369,19 +2379,20 @@ internal fun NowPlayingScreen(
                                             Spacer(modifier = Modifier.weight(1f))
                                             NowPlayingEmptyLyrics(
                                                 onRefresh = reloadLyricsAction,
-                                                isLoading = lyricsState.isLoading,
+                                                isLoading = lyricsLoading,
+                                                isReloading = lyricsReloading,
                                                 interactionEnabled = !pendingRouteExit
                                             )
                                             Box(
                                                 modifier = Modifier.weight(1f),
                                                 contentAlignment = Alignment.TopCenter
                                             ) {
-                                                if (!lyricsState.isLoading && openManualLyricsAction != null &&
+                                                if (!lyricsLoading && openManualLyricsAction != null &&
                                                     (expandedLyricsActive || expandedLyricsAlpha > 0.001f)
                                                 ) {
                                                     NowPlayingAddLyricsButton(
                                                         onClick = openManualLyricsAction,
-                                                        enabled = lyricsExpandedInteractionEnabled,
+                                                        enabled = lyricsExpandedInteractionEnabled && !lyricsReloading,
                                                         modifier = Modifier
                                                             .padding(top = 14.dp)
                                                             .graphicsLayer { alpha = expandedLyricsAlpha }
@@ -2402,7 +2413,7 @@ internal fun NowPlayingScreen(
                                                 NowPlayingLyricsSurface(
                                                     isLandscape = false,
                                                     playbackPositionMs = progress.positionMs,
-                                                    lyrics = lyricsState.lyrics,
+                                                    lyrics = displayedLyrics,
                                                     lyricColors = lyricColors,
                                                     spectrumColor = playerPageAccentColor,
                                                     lyricsPageSettings = expandedHomeLyricsSettings,
@@ -2418,7 +2429,7 @@ internal fun NowPlayingScreen(
                                                     lyricItemOuterHorizontalPadding = 6.dp,
                                                     lyricItemInnerHorizontalPadding = 8.dp,
                                                     contentKey = lyricsState.contentKey,
-                                                    contentVisible = !lyricsState.isLoading,
+                                                    contentVisible = !lyricsLoading,
                                                     modifier = Modifier.fillMaxSize()
                                                 )
                                             }
@@ -2435,7 +2446,7 @@ internal fun NowPlayingScreen(
                                         ) {
                                             PlaybackProgressContent(viewModel, isVideo) { progress ->
                                                 NowPlayingLyricsPreview(
-                                                    lyrics = lyricsState.lyrics,
+                                                    lyrics = displayedLyrics,
                                                     currentPosition = progress.positionMs,
                                                     onOpenLyrics = showLyricsSurface,
                                                     colors = lyricColors,
@@ -2544,7 +2555,7 @@ internal fun NowPlayingScreen(
                     NowPlayingLyricsSurface(
                         isLandscape = isLandscape,
                         playbackPositionMs = progress.positionMs,
-                        lyrics = lyricsState.lyrics,
+                        lyrics = displayedLyrics,
                         lyricColors = lyricsPageColors,
                         spectrumColor = playerPageAccentColor,
                         lyricsPageSettings = lyricsPageSettings,
@@ -2555,10 +2566,11 @@ internal fun NowPlayingScreen(
                         },
                         onAddLyrics = openManualLyricsAction,
                         onReloadLyrics = reloadLyricsAction,
+                        lyricsReloading = lyricsReloading,
                         transparentTimelineControls = true,
                         interactionEnabled = !pendingRouteExit,
                         contentKey = lyricsState.contentKey,
-                        contentVisible = !lyricsState.isLoading,
+                        contentVisible = !lyricsLoading,
                         modifier = Modifier
                             .fillMaxSize()
                             .then(routeTransition.nowPlayingMotionModifier(currentMotionLayout, NowPlayingMotionSlot.COVER))
