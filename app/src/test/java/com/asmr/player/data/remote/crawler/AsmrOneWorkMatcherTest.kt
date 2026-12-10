@@ -5,6 +5,7 @@ import com.asmr.player.data.remote.api.AsmrOneTranslationInfo
 import com.asmr.player.data.remote.api.WorkDetailsResponse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -108,6 +109,21 @@ class AsmrOneWorkMatcherTest {
             1_569_012,
             selectAsmrOneWorkForRj(listOf(original, translated), "RJ01569011")?.id
         )
+    }
+
+    @Test
+    fun accountActionsRequireTheWorksOwnSourceId() {
+        val translated = work(
+            id = 1_569_012,
+            sourceId = "RJ01569012",
+            originalWorkno = "RJ01557280",
+            currentLang = "CHI_HANS"
+        )
+
+        assertEquals(1_569_012L, translated.asmrOneAccountWorkId("RJ01569012"))
+        assertNull(translated.asmrOneAccountWorkId("RJ01557280"))
+        assertNull(translated.asmrOneAccountWorkId("RJ01569011"))
+        assertNull(translated.copy(source_id = "").asmrOneAccountWorkId("RJ01569012"))
     }
 
     private fun work(

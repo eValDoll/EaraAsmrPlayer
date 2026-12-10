@@ -4,6 +4,8 @@ import android.net.Uri
 import androidx.navigation.NavHostController
 import java.net.URLEncoder
 
+internal const val AlbumDetailAsmrOneWorkIdKey = "album_detail_asmr_one_work_id"
+
 object Routes {
     const val Library = "library"
     const val Search = "search"
@@ -54,10 +56,16 @@ class AppNavigator(
     private val navController: NavHostController,
     private val scheduleAlbumDetailNavigation: (() -> Unit) -> Unit = { navigation -> navigation() }
 ) {
-    fun openAlbumDetail(albumId: Long?, rj: String?, preferDlsitePlay: Boolean = false, resourceSource: String? = null) {
+    fun openAlbumDetail(
+        albumId: Long?,
+        rj: String?,
+        preferDlsitePlay: Boolean = false,
+        resourceSource: String? = null,
+        asmrOneWorkId: Long? = null,
+    ) {
         val normalizedRj = rj?.trim().orEmpty()
         if (normalizedRj.isNotBlank()) {
-            openAlbumDetailByRj(normalizedRj, preferDlsitePlay, resourceSource)
+            openAlbumDetailByRj(normalizedRj, preferDlsitePlay, resourceSource, asmrOneWorkId)
             return
         }
         val id = albumId ?: 0L
@@ -78,7 +86,12 @@ class AppNavigator(
         }
     }
 
-    fun openAlbumDetailByRj(rj: String, preferDlsitePlay: Boolean = false, resourceSource: String? = null) {
+    fun openAlbumDetailByRj(
+        rj: String,
+        preferDlsitePlay: Boolean = false,
+        resourceSource: String? = null,
+        asmrOneWorkId: Long? = null,
+    ) {
         val normalized = rj.trim().uppercase()
         if (normalized.isBlank()) return
         val route = Routes.albumDetailByRj(
@@ -94,6 +107,8 @@ class AppNavigator(
                 restoreState = false
                 popUpTo(popToRoute) { inclusive = false; saveState = true }
             }
+            navController.currentBackStackEntry?.savedStateHandle
+                ?.set(AlbumDetailAsmrOneWorkIdKey, asmrOneWorkId)
         }
     }
 

@@ -52,6 +52,7 @@ class SettingsDataStore @Inject constructor(
     private val lyricsPageDisplayAreaModeKey = intPreferencesKey("lyrics_page_display_area_mode")
     private val miniPlayerDisplayModeKey = stringPreferencesKey("mini_player_display_mode")
     private val autoUpdateCheckEnabledKey = booleanPreferencesKey("auto_update_check_enabled")
+    private val cloudGroupsKey = booleanPreferencesKey("cloud_groups")
     private val lastHandledClipboardEventKey = stringPreferencesKey("last_handled_clipboard_event")
 
     val theme: Flow<String> = context.settingsDataStore.data.map { it[themeKey] ?: "system" }
@@ -122,8 +123,15 @@ class SettingsDataStore @Inject constructor(
     val autoUpdateCheckEnabled: Flow<Boolean> = context.settingsDataStore.data.map { prefs ->
         prefs[autoUpdateCheckEnabledKey] ?: true
     }
+    val cloudGroups: Flow<Boolean> = context.settingsDataStore.data.map { it[cloudGroupsKey] ?: false }
     val lastHandledClipboardEvent: Flow<String?> = context.settingsDataStore.data.map { prefs ->
         prefs[lastHandledClipboardEventKey]
+    }
+
+    suspend fun toggleCloudGroups() {
+        context.settingsDataStore.edit { prefs ->
+            prefs[cloudGroupsKey] = !(prefs[cloudGroupsKey] ?: false)
+        }
     }
 
     suspend fun setTheme(theme: String) {
