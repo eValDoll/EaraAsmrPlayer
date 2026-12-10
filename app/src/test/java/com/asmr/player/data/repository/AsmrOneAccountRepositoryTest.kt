@@ -246,6 +246,29 @@ class AsmrOneAccountRepositoryTest : LocalizedRobolectricTest() {
         assertEquals(1, database.cloudDao().pending("alice").size)
     }
 
+    @Test fun listeningStatusLoadsAccountReviewForTheConfirmedWorkId() = runBlocking {
+        val work = repository.loadListeningWork(42L)
+        assertEquals(currentReview, work)
+        val details = server.takeRequest()
+        assertEquals("/api/work/42", details.path)
+        assertEquals("Bearer token-alice", details.getHeader("Authorization"))
+    }
+
+    @Test fun albumWithKnownAsmrOneIdCanMarkWorkWithNoExistingReview() = runBlocking {
+        currentReview = currentReview.copy(progress = null, userRating = null, review_text = null)
+        val work = repository.loadListeningWork(42L)
+        assertNull(work.progress)
+        assertEquals("/api/work/42", server.takeRequest().path)
+        repository.setProgress(work, "marked")
+        assertEquals("GET", server.takeRequest().method)
+        val request = server.takeRequest()
+        assertEquals("PUT", request.method)
+        assertEquals("/api/review", request.path)
+        val body = JsonParser.parseString(request.body.readUtf8()).asJsonObject
+        assertEquals(42L, body["work_id"].asLong)
+        assertEquals("marked", body["progress"].asString)
+    }
+
     @Test fun reviewStateChangePreservesReviewAndRejectsConcurrentEdit() = runBlocking {
         repository.setProgress(currentReview, "listened")
         var written: RecordedRequest? = null

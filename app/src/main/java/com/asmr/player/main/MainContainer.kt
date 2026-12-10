@@ -4,6 +4,7 @@ import com.asmr.player.i18n.appString
 import com.asmr.player.R
 import androidx.compose.ui.platform.testTag
 import com.asmr.player.nas.LibraryWorkspace
+import com.asmr.player.ui.asmrone.AsmrOneAlbumListeningProgressDialog
 import com.asmr.player.ui.asmrone.AsmrOneAlbumSaveDialog
 import com.asmr.player.ui.library.resolveAlbumDetailRj
 import com.asmr.player.ui.common.LocalAlbumCoverShadowCache
@@ -31,12 +32,15 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.rounded.Audiotrack
 import android.content.res.Configuration
 import android.net.Uri
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.core.view.WindowCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsAnimationCompat
@@ -156,6 +160,7 @@ import com.asmr.player.ui.common.EaraMainTopBarHeight
 import com.asmr.player.ui.common.EaraTopBarIconButton
 import com.asmr.player.ui.common.resolveMainPageBackgroundColor
 import com.asmr.player.ui.nav.AlbumCoverHintStore
+import com.asmr.player.ui.nav.AlbumDetailAsmrOneWorkIdKey
 import com.asmr.player.ui.nav.AppNavigator
 import com.asmr.player.ui.nav.BottomChrome
 import com.asmr.player.ui.nav.BottomChromeNavItem
@@ -484,6 +489,7 @@ private fun AlbumDetailRouteFrame(
             content(viewModel, heroBlurLayerCache)
             AlbumDetailRouteTopBar(
                 viewModel = viewModel,
+                routeAsmrOneWorkId = backStackEntry.savedStateHandle.get<Long>(AlbumDetailAsmrOneWorkIdKey),
                 onBack = closeAlbumDetail,
                 onEditRj = onEditRj,
                 onOpenAsmrOneLogin = onOpenAsmrOneLogin,
@@ -499,6 +505,7 @@ private fun AlbumDetailRouteFrame(
 @Composable
 private fun AlbumDetailRouteTopBar(
     viewModel: AlbumDetailViewModel,
+    routeAsmrOneWorkId: Long?,
     onBack: () -> Unit,
     onEditRj: (String) -> Unit,
     onOpenAsmrOneLogin: () -> Unit,
@@ -512,9 +519,27 @@ private fun AlbumDetailRouteTopBar(
             resolveAlbumDetailRj(detailModel.baseRjCode, detailModel.localAlbum)
         }.orEmpty()
     }
-    val canSaveToCloud = detailModel != null &&
-        (detailModel.asmrOneWorkId?.toLongOrNull()?.let { it > 0 } == true || cloudRj.isNotBlank())
-    var showCloudSaveDialog by remember { mutableStateOf(false) }
+    var actionsExpanded by rememberSaveable { mutableStateOf(false) }
+    val actionSlideDistance = with(LocalDensity.current) { 10.dp.roundToPx() } *
+        if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
+    val actionChevronRotation by animateFloatAsState(
+        targetValue = if (actionsExpanded) 180f else 0f,
+        animationSpec = tween(durationMillis = 160),
+        label = "Album detail actions chevron",
+    )
+    val listedWorkId = routeAsmrOneWorkId.takeIf {
+        detailModel != null && detailModel.rjCode == detailModel.baseRjCode
+    }
+    var lookedUpWorkId by remember(cloudRj) { mutableStateOf<Long?>(null) }
+    LaunchedEffect(actionsExpanded, cloudRj, listedWorkId) {
+        if (actionsExpanded && listedWorkId == null && lookedUpWorkId == null && cloudRj.isNotBlank()) {
+            lookedUpWorkId = viewModel.findAsmrOneAccountWorkId(cloudRj)
+        }
+    }
+    val cloudWorkId = listedWorkId ?: lookedUpWorkId
+    var showCloudSaveDialog by remember(cloudWorkId) { mutableStateOf(false) }
+    var showListeningProgress by remember(cloudWorkId) { mutableStateOf(false) }
+    val actionModifier = Modifier.padding(end = 8.dp).albumDetailTopBarButtonSurface(true)
 
     Column(modifier = modifier.fillMaxWidth()) {
         Spacer(modifier = Modifier.windowInsetsTopHeight(StableWindowInsets.statusBars))
@@ -542,55 +567,92 @@ private fun AlbumDetailRouteTopBar(
                 }
             },
             actions = {
-                if (canSaveToCloud) {
-                    EaraTopBarIconButton(
-                        onClick = { showCloudSaveDialog = true },
-                        modifier = Modifier
-                            .padding(end = 8.dp)
-                            .albumDetailTopBarButtonSurface(true)
-                            .testTag("asmr_album_cloud_save")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.CloudQueue,
-                            contentDescription = appString(R.string.cloud_add_to_playlist),
-                            tint = Color.White
+                AnimatedVisibility(
+                    visible = actionsExpanded,
+                    enter = slideInHorizontally(
+                        animationSpec = tween(durationMillis = 160, easing = LinearOutSlowInEasing),
+                        initialOffsetX = { actionSlideDistance },
+                    ) + fadeIn(tween(durationMillis = 160)),
+                    exit = slideOutHorizontally(
+                        animationSpec = tween(durationMillis = 110, easing = FastOutLinearInEasing),
+                        targetOffsetX = { actionSlideDistance },
+                    ) + fadeOut(tween(durationMillis = 110)),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (cloudWorkId != null) {
+                            EaraTopBarIconButton(
+                                onClick = { showListeningProgress = true },
+                                modifier = actionModifier.testTag("asmr_album_listening_status"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Flag,
+                                    contentDescription = appString(R.string.cloud_listening_status),
+                                    tint = Color.White,
+                                )
+                            }
+                            EaraTopBarIconButton(
+                                onClick = { showCloudSaveDialog = true },
+                                modifier = actionModifier.testTag("asmr_album_cloud_save"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Bookmark,
+                                    contentDescription = appString(R.string.cloud_add_to_playlist),
+                                    tint = Color.White,
+                                )
+                            }
+                        }
+                        PageTranslationAction(
+                            modifier = actionModifier,
+                            contentColor = Color.White,
+                            activeContentColor = Color.White,
                         )
+                        if (showManualBind) {
+                            EaraTopBarIconButton(
+                                onClick = {
+                                    val local = detailModel?.localAlbum
+                                    val currentRj = detailModel?.rjCode?.trim().orEmpty()
+                                        .ifBlank { local?.rjCode?.trim().orEmpty() }
+                                        .ifBlank { local?.workId?.trim().orEmpty() }
+                                    onEditRj(currentRj)
+                                },
+                                modifier = actionModifier,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Edit,
+                                    contentDescription = appString(R.string.ui_manually_enter_item_number),
+                                    tint = Color.White,
+                                )
+                            }
+                        }
                     }
                 }
-                PageTranslationAction(
-                    modifier = Modifier
-                        .padding(end = 8.dp)
-                        .albumDetailTopBarButtonSurface(true),
-                    contentColor = Color.White,
-                    activeContentColor = Color.White,
-                )
-                if (showManualBind) {
-                    EaraTopBarIconButton(
-                        onClick = {
-                            val local = detailModel?.localAlbum
-                            val currentRj = detailModel?.rjCode?.trim().orEmpty()
-                                .ifBlank { local?.rjCode?.trim().orEmpty() }
-                                .ifBlank { local?.workId?.trim().orEmpty() }
-                            onEditRj(currentRj)
-                        },
-                        modifier = Modifier
-                            .padding(end = 8.dp)
-                            .albumDetailTopBarButtonSurface(true)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Edit,
-                            contentDescription = appString(R.string.ui_manually_enter_item_number),
-                            tint = Color.White
-                        )
-                    }
+                EaraTopBarIconButton(
+                    onClick = { actionsExpanded = !actionsExpanded },
+                    modifier = actionModifier.testTag("album_detail_actions_toggle"),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        modifier = Modifier.graphicsLayer { rotationZ = actionChevronRotation },
+                        contentDescription = appString(
+                            if (actionsExpanded) R.string.ui_collapse_actions else R.string.ui_expand_actions
+                        ),
+                        tint = Color.White,
+                    )
                 }
             }
         )
     }
-    if (showCloudSaveDialog && canSaveToCloud && detailModel != null) {
+    if (showListeningProgress && cloudWorkId != null) {
+        AsmrOneAlbumListeningProgressDialog(
+            workId = cloudWorkId,
+            onDismiss = { showListeningProgress = false },
+            onOpenLogin = onOpenAsmrOneLogin,
+        )
+    }
+    if (showCloudSaveDialog && cloudWorkId != null && detailModel != null) {
         AsmrOneAlbumSaveDialog(
             album = detailModel.displayAlbum.copy(rjCode = cloudRj),
-            workId = detailModel.asmrOneWorkId?.toLongOrNull(),
+            workId = cloudWorkId,
             onDismiss = { showCloudSaveDialog = false },
             onOpenLogin = onOpenAsmrOneLogin,
         )
@@ -1057,7 +1119,7 @@ fun MainContainer(
     var downloadsScrollToTopSignal by remember { mutableLongStateOf(0L) }
     var settingsScrollToTopSignal by remember { mutableLongStateOf(0L) }
     var settingsDetailPageVisible by rememberSaveable { mutableStateOf(false) }
-    var cloudGroups by rememberSaveable { mutableStateOf(false) }
+    val cloudGroups by settingsDataStore.cloudGroups.collectAsStateWithLifecycle(initialValue = null)
     var hotListeningScrollToTopSignal by remember { mutableLongStateOf(0L) }
     val appVolumeWarningSessionState = rememberAppVolumeWarningSessionState()
     val audioOutputRouteKind = rememberCurrentAudioOutputRouteKind()
@@ -1259,11 +1321,23 @@ fun MainContainer(
         }
     }
 
-    fun openAlbumDetailFromSearch(albumId: Long?, rj: String?, preferDlsitePlay: Boolean = false, resourceSource: String? = null) {
+    fun openAlbumDetailFromSearch(
+        albumId: Long?,
+        rj: String?,
+        preferDlsitePlay: Boolean = false,
+        resourceSource: String? = null,
+        asmrOneWorkId: Long? = null,
+    ) {
         val seq = ++pendingDetailNavigationSeq
         pendingDetailNavigation = true
         cancelPendingDetailNavigation = false
-        navigator.openAlbumDetail(albumId = albumId, rj = rj, preferDlsitePlay = preferDlsitePlay, resourceSource = resourceSource)
+        navigator.openAlbumDetail(
+            albumId = albumId,
+            rj = rj,
+            preferDlsitePlay = preferDlsitePlay,
+            resourceSource = resourceSource,
+            asmrOneWorkId = asmrOneWorkId,
+        )
         scope.launch {
             delay(700)
             if (pendingDetailNavigationSeq == seq) {
@@ -1819,10 +1893,12 @@ fun MainContainer(
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     if (headerActionRoute == "groups") {
-                                        com.asmr.player.ui.asmrone.CloudSourceToggle(
-                                            cloud = cloudGroups,
-                                            onToggle = { cloudGroups = !cloudGroups },
-                                        )
+                                        cloudGroups?.let { useCloudGroups ->
+                                            com.asmr.player.ui.asmrone.CloudSourceToggle(
+                                                cloud = useCloudGroups,
+                                                onToggle = { scope.launch { settingsDataStore.toggleCloudGroups() } },
+                                            )
+                                        }
                                     }
                                     if (headerActionRoute != null &&
                                         (isPrimaryRoute(headerActionRoute) || headerActionRoute == "playlist_system/{type}") &&
@@ -2138,7 +2214,7 @@ fun MainContainer(
                                             // 只更新图层位置，避免逐帧重录复杂列表和设置页的绘制命令。
                                             .graphicsLayer { clip = false }
                                     ) {
-                                        primaryContentStateHolder.SaveableStateProvider("primary_route:$route") {
+                                        primaryContentStateHolder.SaveableStateProvider("primary_route:$route") primaryPage@{
                                             when (route) {
                                         Routes.Library -> {
                                             PrimaryPagePreloadEffect(primaryPagePreloadState, route, primaryRouteWarming) {
@@ -2234,7 +2310,8 @@ fun MainContainer(
                                                         albumId = album.id,
                                                         rj = workNo,
                                                         preferDlsitePlay = fromPurchasedOnly,
-                                                        resourceSource = album.collectedSourceName.takeIf { !it.isNullOrBlank() }
+                                                        resourceSource = album.collectedSourceName.takeIf { !it.isNullOrBlank() },
+                                                        asmrOneWorkId = album.asmrOneWorkId?.takeIf { it > 0 }?.toLong(),
                                                     )
                                                 },
                                                 viewModel = searchViewModel
@@ -2352,21 +2429,28 @@ fun MainContainer(
                                         }
 
                                         "groups" -> {
+                                            val useCloudGroups = cloudGroups ?: return@primaryPage
                                             val albumGroupsViewModel: AlbumGroupsViewModel = hiltViewModel(activityViewModelStoreOwner)
-                                            PrimaryPagePreloadEffect(primaryPagePreloadState, route, primaryRouteWarming) {
-                                                albumGroupsViewModel.awaitInitialContent()
+                                            key(useCloudGroups) {
+                                                PrimaryPagePreloadEffect(primaryPagePreloadState, route, primaryRouteWarming) {
+                                                    if (!useCloudGroups) albumGroupsViewModel.awaitInitialContent()
+                                                }
                                             }
                                             com.asmr.player.ui.groups.AlbumGroupsScreen(
                                                 windowSizeClass = windowSizeClass,
                                                 isActive = primaryRouteActive,
-                                                isDataActive = primaryRouteDataActive,
+                                                isDataActive = primaryRouteDataActive && (!useCloudGroups || primaryRouteActive),
                                                 scrollToTopSignal = groupsScrollToTopSignal,
-                                                cloud = cloudGroups,
+                                                cloud = useCloudGroups,
                                                 onOpenAsmrOneLogin = { navController.navigateSingleTop("asmr_one_login") },
                                                 onCloudAlbumClick = { album ->
                                                     val workNo = album.rjCode.ifBlank { album.workId }.ifBlank { album.asmrOneWorkId?.toString().orEmpty() }
                                                     AlbumCoverHintStore.record(album.id, workNo, album.title, album.circle, album.coverUrl)
-                                                    openAlbumDetailFromSearch(albumId = null, rj = workNo)
+                                                    openAlbumDetailFromSearch(
+                                                        albumId = null,
+                                                        rj = workNo,
+                                                        asmrOneWorkId = album.asmrOneWorkId?.toLong(),
+                                                    )
                                                 },
                                                 onGroupClick = { group ->
                                                     val encoded = encodeRouteArg(group.name)

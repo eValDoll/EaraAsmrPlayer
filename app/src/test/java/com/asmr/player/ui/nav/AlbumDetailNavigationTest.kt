@@ -61,15 +61,17 @@ class AlbumDetailNavigationTest {
             assertEquals(11L, controller.currentBackStackEntry?.arguments?.getLong("albumId"))
             assertTrue(controller.popBackStack())
 
-            navigator.openAlbumDetailByRj("RJ123456")
+            navigator.openAlbumDetailByRj("RJ123456", asmrOneWorkId = 123456L)
             val firstOnlineEntry = checkNotNull(controller.currentBackStackEntry)
-            navigator.openAlbumDetail(null, "rj654321", stacked = true)
+            navigator.openAlbumDetail(null, "rj654321", asmrOneWorkId = 654321L, stacked = true)
             val secondOnlineEntry = checkNotNull(controller.currentBackStackEntry)
             assertNotEquals(firstOnlineEntry.id, secondOnlineEntry.id)
             assertEquals("RJ654321", secondOnlineEntry.arguments?.getString("rj"))
+            assertEquals(654321L, secondOnlineEntry.savedStateHandle.get<Long>(AlbumDetailAsmrOneWorkIdKey))
             assertTrue(controller.popBackStack())
             assertEquals(firstOnlineEntry.id, controller.currentBackStackEntry?.id)
             assertEquals("RJ123456", controller.currentBackStackEntry?.arguments?.getString("rj"))
+            assertEquals(123456L, controller.currentBackStackEntry?.savedStateHandle?.get<Long>(AlbumDetailAsmrOneWorkIdKey))
         }
     }
 }

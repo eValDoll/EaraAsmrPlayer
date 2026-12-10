@@ -58,6 +58,7 @@ import com.asmr.player.data.remote.auth.buildDlsiteCookieHeader
 import com.asmr.player.data.remote.crawler.AsmrOneCrawler
 import com.asmr.player.data.remote.crawler.AsmrOneSearchResult
 import com.asmr.player.data.remote.crawler.AsmrOneTracksResult
+import com.asmr.player.data.remote.crawler.asmrOneAccountWorkId
 import com.asmr.player.data.remote.crawler.selectAsmrOneWorkForRj
 import com.asmr.player.data.remote.dlsite.DLSITE_PLAY_PREVIEW_CACHE_VERSION
 import com.asmr.player.data.remote.dlsite.DlsiteCloudSyncResolveResult
@@ -389,6 +390,20 @@ class AlbumDetailViewModel @Inject constructor(
             }
         }
         return withTimeoutOrNull(timeoutMs) { request.await() }
+    }
+
+    internal suspend fun findAsmrOneAccountWorkId(workNo: String): Long? {
+        val key = DlsiteWorkNo.normalizeWorkNo(workNo, minimumDigits = 6)
+        if (key.isEmpty()) return null
+        val candidateId = resolveAsmrOneWork(key)?.first ?: return null
+        // 镜像搜索可能用查询编号填充来源编号，收录判断以作品详情为准。
+        return try {
+            asmrOneCrawler.getDetails(candidateId).asmrOneAccountWorkId(key)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private suspend fun getAsmrOneTracksCached(

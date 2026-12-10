@@ -68,6 +68,7 @@ class AsmrOneAccountRepository @Inject constructor(
     private val authMutex = Mutex()
     private val syncMutex = Mutex()
     private val playlistMutex = Mutex()
+    private val reviewMutex = Mutex()
     @Volatile private var session: AsmrOneCredentials? = null
     private val _account = MutableStateFlow(AsmrAccountState())
     val account: StateFlow<AsmrAccountState> = _account.asStateFlow()
@@ -368,15 +369,33 @@ class AsmrOneAccountRepository @Inject constructor(
         refreshPlaylists()
     }
 
+    suspend fun loadListeningWork(workId: Long): AsmrCloudWork = withContext(Dispatchers.IO) {
+        val current = capture()
+        fetchReviewWork(current, provider.api(), workId)
+    }
+
     suspend fun setProgress(work: AsmrCloudWork, progress: String) = withContext(Dispatchers.IO) {
         require(progress in LISTENING_PROGRESS)
         val current = capture()
-        val api = provider.api()
-        val latest = request(current) { api.work(bearer(current), work.id) }
-        // Do not replay a stale full-object PUT over another device's review edits.
-        check(latest.userRating == work.userRating && latest.review_text == work.review_text && latest.progress == work.progress)
-        request(current) { checkMutation(api.progress(bearer(current), AsmrProgressRequest(work.id,
-            latest.userRating, latest.review_text, progress))) }
+        reviewMutex.withLock {
+            val api = provider.api()
+            val latest = fetchReviewWork(current, api, work.id)
+            // 保存前确认网页上的评分、评论和收听状态未被其他设备修改。
+            check(latest.userRating == work.userRating && latest.review_text == work.review_text && latest.progress == work.progress)
+            request(current) {
+                checkMutation(api.progress(bearer(current), AsmrProgressRequest(
+                    work.id, latest.userRating, latest.review_text, progress
+                )))
+            }
+        }
+    }
+
+    private suspend fun fetchReviewWork(
+        current: AsmrOneCredentials,
+        api: AsmrOneAccountApi,
+        workId: Long
+    ): AsmrCloudWork = request(current) {
+        api.work(bearer(current), workId).also { check(it.id == workId) }
     }
 
     suspend fun retryPending() = withContext(Dispatchers.IO) {

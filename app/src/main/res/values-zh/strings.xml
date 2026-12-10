@@ -716,6 +716,8 @@
     <string name="ui_selected" formatted="false">"已选择"</string>
     <string name="ui_remove_custom_cover" formatted="false">"取消指定封面"</string>
     <string name="ui_set_as_cover" formatted="false">"设为封面"</string>
+    <string name="ui_expand_actions">展开操作</string>
+    <string name="ui_collapse_actions">收起操作</string>
     <string name="ui_more_actions" formatted="false">"更多操作"</string>
     <string name="ui_download" formatted="false">"下载"</string>
     <string name="ui_add_to_play_queue" formatted="false">"添加到播放队列"</string>
@@ -1358,6 +1360,8 @@
     <string name="cloud_remove_work">移出作品</string>
     <string name="cloud_listening_history">收听记录</string>
     <string name="cloud_listening_status">收听状态</string>
+    <string name="cloud_progress_unmarked">未标记</string>
+    <string name="cloud_work_not_found">ASMR.one 上未找到该作品</string>
     <string name="cloud_progress_marked">想听</string>
     <string name="cloud_progress_listening">在听</string>
     <string name="cloud_progress_listened">听过</string>

@@ -4,6 +4,8 @@ import android.net.Uri
 import androidx.navigation.NavHostController
 import java.net.URLEncoder
 
+internal const val AlbumDetailAsmrOneWorkIdKey = "album_detail_asmr_one_work_id"
+
 object Routes {
     const val Library = "library"
     const val Search = "search"
@@ -59,6 +61,7 @@ class AppNavigator(
         rj: String?,
         preferDlsitePlay: Boolean = false,
         resourceSource: String? = null,
+        asmrOneWorkId: Long? = null,
         stacked: Boolean = false
     ) {
         val normalizedRj = rj?.trim().orEmpty()
@@ -68,7 +71,7 @@ class AppNavigator(
                 initialTab = if (preferDlsitePlay) "dlsitePlay" else null,
                 resourceSource = resourceSource
             )
-            navigateToAlbumDetail(route, stacked)
+            navigateToAlbumDetail(route, stacked, asmrOneWorkId)
             return
         }
         val id = albumId ?: 0L
@@ -81,12 +84,16 @@ class AppNavigator(
         navigateToAlbumDetail(route, stacked)
     }
 
-    fun openAlbumDetailByRj(rj: String, preferDlsitePlay: Boolean = false, resourceSource: String? = null) =
-        openAlbumDetail(null, rj, preferDlsitePlay, resourceSource)
+    fun openAlbumDetailByRj(
+        rj: String,
+        preferDlsitePlay: Boolean = false,
+        resourceSource: String? = null,
+        asmrOneWorkId: Long? = null
+    ) = openAlbumDetail(null, rj, preferDlsitePlay, resourceSource, asmrOneWorkId)
 
     fun openAlbumDetailByRjStacked(rj: String) = openAlbumDetail(null, rj, stacked = true)
 
-    private fun navigateToAlbumDetail(route: String, stacked: Boolean) {
+    private fun navigateToAlbumDetail(route: String, stacked: Boolean, asmrOneWorkId: Long? = null) {
         scheduleAlbumDetailNavigation {
             navController.navigate(route) {
                 restoreState = false
@@ -99,6 +106,8 @@ class AppNavigator(
                     }
                 }
             }
+            navController.currentBackStackEntry?.savedStateHandle
+                ?.set(AlbumDetailAsmrOneWorkIdKey, asmrOneWorkId)
         }
     }
 }

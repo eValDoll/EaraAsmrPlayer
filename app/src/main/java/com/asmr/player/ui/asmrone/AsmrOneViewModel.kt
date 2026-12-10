@@ -11,6 +11,7 @@ import com.asmr.player.data.repository.AsmrCloudPlaylists
 import com.asmr.player.data.repository.AsmrCredentialsRejected
 import com.asmr.player.data.repository.AsmrLoginRequired
 import com.asmr.player.data.repository.AsmrOneAccountRepository
+import com.asmr.player.data.repository.AsmrWorkNotFound
 import com.asmr.player.data.repository.AsmrWriteUncertain
 import com.asmr.player.data.repository.AlbumGroupRepository
 import com.asmr.player.data.repository.AsmrMembershipSaveResult
@@ -81,7 +82,15 @@ class AsmrOneViewModel @Inject constructor(
     fun unsubscribe(playlist: AsmrCloudPlaylist) = action { repository.unsubscribe(playlist); if (selectedId.value == playlist.id) select(null) }
     fun progress(work: AsmrCloudWork, progress: String) = action {
         repository.setProgress(work, progress)
+        messages.showSuccess(appString(R.string.ui_saved))
         selectedId.value?.let { repository.loadPage(it, 1) }
+    }
+
+    suspend fun loadListeningWork(workId: Long): AsmrCloudWork? = try {
+        repository.loadListeningWork(workId)
+    } catch (error: Exception) {
+        report(error)
+        null
     }
 
     fun openMembership(work: AsmrCloudWork) {
@@ -182,6 +191,7 @@ class AsmrOneViewModel @Inject constructor(
         messages.showError(appString(when {
             error is AsmrCredentialsRejected -> R.string.cloud_invalid_credentials
             error is AsmrLoginRequired || error is HttpException && error.code() == 401 -> R.string.cloud_login_required
+            error is AsmrWorkNotFound -> R.string.cloud_work_not_found
             error is AsmrWriteUncertain -> R.string.cloud_write_uncertain
             error is IOException -> R.string.cloud_network_error
             error is HttpException && error.code() == 429 -> R.string.cloud_rate_limited

@@ -214,13 +214,7 @@ fun AsmrOneCloudScreen(
     }
     membershipWork?.let { work -> CloudMembershipDialog(work, { membershipWork = null }, viewModel, onOpenLogin) }
     progressWork?.let { work ->
-        val labels = progressLabels()
-        var index by remember(work.id) { mutableIntStateOf(AsmrOneAccountRepository.LISTENING_PROGRESS.indexOf(work.progress).coerceAtLeast(0)) }
-        FlatActionDialog(message = appString(R.string.cloud_listening_status), onDismissRequest = { progressWork = null },
-            actions = listOf(FlatDialogAction(appString(R.string.ui_cancel), { progressWork = null }),
-                FlatDialogAction(appString(R.string.ui_save), { progressWork = null; viewModel.progress(work, AsmrOneAccountRepository.LISTENING_PROGRESS[index]) }, FlatDialogActionTone.Primary))) {
-            CloudSelector(labels[index], labels, { index = it }, Modifier.fillMaxWidth())
-        }
+        CloudListeningProgressDialog(work, onDismiss = { progressWork = null }, onSave = viewModel::progress)
     }
 }
 
@@ -236,6 +230,3 @@ private fun CloudCreateDialog(onDismiss: () -> Unit, onCreate: (String, Int) -> 
         CloudSelector(options[privacy], options, { privacy = it }, Modifier.fillMaxWidth())
     }
 }
-
-private fun progressLabels() = listOf(R.string.cloud_progress_marked, R.string.cloud_progress_listening,
-    R.string.cloud_progress_listened, R.string.cloud_progress_replay, R.string.cloud_progress_postponed).map { appString(it) }

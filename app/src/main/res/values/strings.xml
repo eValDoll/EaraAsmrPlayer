@@ -716,6 +716,8 @@
     <string name="ui_selected" formatted="false">"Selected"</string>
     <string name="ui_remove_custom_cover" formatted="false">"Remove custom cover"</string>
     <string name="ui_set_as_cover" formatted="false">"Set as cover"</string>
+    <string name="ui_expand_actions">Expand actions</string>
+    <string name="ui_collapse_actions">Collapse actions</string>
     <string name="ui_more_actions" formatted="false">"More actions"</string>
     <string name="ui_download" formatted="false">"Download"</string>
     <string name="ui_add_to_play_queue" formatted="false">"Add to play queue"</string>
@@ -1358,6 +1360,8 @@
     <string name="cloud_remove_work">Remove work</string>
     <string name="cloud_listening_history">Listening history</string>
     <string name="cloud_listening_status">Listening status</string>
+    <string name="cloud_progress_unmarked">Unmarked</string>
+    <string name="cloud_work_not_found">Work not found on ASMR.one</string>
     <string name="cloud_progress_marked">Want to listen</string>
     <string name="cloud_progress_listening">Listening</string>
     <string name="cloud_progress_listened">Listened</string>

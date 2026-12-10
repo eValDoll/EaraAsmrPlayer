@@ -227,9 +227,9 @@ internal fun CloudMembershipDialog(work: AsmrCloudWork, onDismiss: () -> Unit, v
 }
 
 @Composable
-fun AsmrOneAlbumSaveDialog(album: Album, workId: Long?, onDismiss: () -> Unit, onOpenLogin: () -> Unit,
+fun AsmrOneAlbumSaveDialog(album: Album, workId: Long, onDismiss: () -> Unit, onOpenLogin: () -> Unit,
     viewModel: AsmrOneViewModel = hiltViewModel()) {
-    val work = remember(workId, album) { AsmrCloudWork(id = workId ?: album.asmrOneWorkId?.toLong() ?: 0,
+    val work = remember(workId, album) { AsmrCloudWork(id = workId,
         title = album.title, source_id = album.rjCode.ifBlank { album.workId }, mainCoverUrl = album.coverUrl) }
     CloudMembershipDialog(work, onDismiss, viewModel, onOpenLogin)
 }
