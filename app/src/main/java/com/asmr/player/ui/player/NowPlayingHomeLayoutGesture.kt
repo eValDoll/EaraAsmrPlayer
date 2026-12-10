@@ -14,11 +14,10 @@ private const val NowPlayingHomeLayoutVerticalDominance = 1.15f
 internal fun Modifier.nowPlayingHomeLayoutSwipeGesture(
     enabled: Boolean,
     currentMode: NowPlayingHomeLayoutMode,
-    pullDownRefreshEnabled: Boolean,
     onModeChange: (NowPlayingHomeLayoutMode) -> Unit
 ): Modifier {
     if (!enabled) return this
-    return pointerInput(currentMode, pullDownRefreshEnabled, onModeChange) {
+    return pointerInput(enabled, currentMode, onModeChange) {
         val thresholdPx = NowPlayingHomeLayoutSwipeThreshold.toPx()
         awaitEachGesture {
             var totalDragX = 0f
@@ -35,8 +34,7 @@ internal fun Modifier.nowPlayingHomeLayoutSwipeGesture(
                 val change = pressed.first()
                 totalDragX += change.position.x - change.previousPosition.x
                 totalDragY += change.position.y - change.previousPosition.y
-                if ((!pullDownRefreshEnabled || totalDragY < 0f) &&
-                    isNowPlayingHomeLayoutSwipeCandidate(totalDragX, totalDragY, thresholdPx * 0.4f) &&
+                if (isNowPlayingHomeLayoutSwipeCandidate(totalDragX, totalDragY, thresholdPx * 0.4f) &&
                     change.positionChanged()
                 ) {
                     change.consume()
@@ -47,8 +45,7 @@ internal fun Modifier.nowPlayingHomeLayoutSwipeGesture(
                     currentMode = currentMode,
                     totalDragX = totalDragX,
                     totalDragY = totalDragY,
-                    thresholdPx = thresholdPx,
-                    pullDownRefreshEnabled = pullDownRefreshEnabled
+                    thresholdPx = thresholdPx
                 )
                 if (nextMode != currentMode) {
                     onModeChange(nextMode)
@@ -62,16 +59,15 @@ internal fun resolveNowPlayingHomeLayoutModeAfterSwipe(
     currentMode: NowPlayingHomeLayoutMode,
     totalDragX: Float,
     totalDragY: Float,
-    thresholdPx: Float,
-    pullDownRefreshEnabled: Boolean = false
+    thresholdPx: Float
 ): NowPlayingHomeLayoutMode {
     if (!isNowPlayingHomeLayoutSwipeCandidate(totalDragX, totalDragY, thresholdPx)) {
         return currentMode
     }
-    return when {
-        totalDragY > 0f -> if (pullDownRefreshEnabled) currentMode else NowPlayingHomeLayoutMode.Classic
-        pullDownRefreshEnabled && currentMode == NowPlayingHomeLayoutMode.Expanded -> NowPlayingHomeLayoutMode.Classic
-        else -> NowPlayingHomeLayoutMode.Expanded
+    return if (totalDragY < 0f) {
+        NowPlayingHomeLayoutMode.Expanded
+    } else {
+        NowPlayingHomeLayoutMode.Classic
     }
 }
 

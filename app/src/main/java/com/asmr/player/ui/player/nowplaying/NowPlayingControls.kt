@@ -708,7 +708,7 @@ internal fun NowPlayingLyricsPreview(
     currentPosition: Long,
     onOpenLyrics: () -> Unit,
     colors: LyricReadableColors,
-    emptyLyricsMotion: Modifier = Modifier,
+    onReloadLyrics: (() -> Unit)? = null,
     lyricsLoading: Boolean = false,
     interactionEnabled: Boolean = true,
     highlightFontSizeSp: Float = 24f,
@@ -738,13 +738,11 @@ internal fun NowPlayingLyricsPreview(
             modifier = modifier.then(anchorModifier).padding(top = contentTopPadding),
             contentAlignment = if (centered) Alignment.TopCenter else Alignment.TopStart
         ) {
-            if (!lyricsLoading) {
-                NowPlayingEmptyLyrics(
-                    modifier = emptyLyricsMotion,
-                    onOpenLyrics = onOpenLyrics,
-                    interactionEnabled = interactionEnabled
-                )
-            }
+            NowPlayingEmptyLyrics(
+                onRefresh = onReloadLyrics,
+                isLoading = lyricsLoading,
+                interactionEnabled = interactionEnabled
+            )
         }
         return
     }

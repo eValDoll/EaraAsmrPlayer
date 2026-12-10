@@ -137,6 +137,7 @@
     <string name="ui_playback_controls" formatted="false">"Playback controls"</string>
     <string name="ui_used_for_background_playback_control_and_lock_screen" formatted="false">"Used for background playback control and lock screen media panel"</string>
     <string name="ui_no_lyrics_yet" formatted="false">"No lyrics yet"</string>
+    <string name="ui_refresh_lyrics">Reload subtitles</string>
     <string name="ui_balance_inquiry_canceled" formatted="false">"Balance inquiry canceled"</string>
     <string name="ui_no_subtitles_available_for_export" formatted="false">"No subtitles available for export"</string>
     <string name="ui_the_subtitle_file_was_moved_or_deleted" formatted="false">"The subtitle file was moved or deleted"</string>

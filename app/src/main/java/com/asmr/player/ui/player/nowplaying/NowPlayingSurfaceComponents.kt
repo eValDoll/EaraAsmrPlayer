@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -129,21 +130,34 @@ internal fun PlayerSurfaceHeader(
 
 @Composable
 internal fun NowPlayingEmptyLyrics(
-    modifier: Modifier = Modifier,
-    onOpenLyrics: (() -> Unit)? = null,
+    onRefresh: (() -> Unit)?,
+    isLoading: Boolean,
     interactionEnabled: Boolean = true
 ) {
-    Text(
-        text = appString(R.string.ui_no_lyrics_yet),
-        modifier = if (onOpenLyrics == null) modifier else {
-            modifier
-                .clickable(enabled = interactionEnabled, onClick = onOpenLyrics)
-                .heightIn(min = 40.dp)
-                .wrapContentHeight()
+    val tint = playerSupportingTextColor(AsmrTheme.colorScheme.isDark)
+    Row(
+        modifier = if (onRefresh == null) Modifier else {
+            Modifier.clickable(
+                enabled = interactionEnabled && !isLoading,
+                role = Role.Button,
+                onClickLabel = appString(R.string.ui_refresh_lyrics),
+                onClick = onRefresh
+            ).heightIn(min = 40.dp).padding(horizontal = 8.dp)
         },
-        style = MaterialTheme.typography.bodyMedium,
-        color = playerSupportingTextColor(AsmrTheme.colorScheme.isDark)
-    )
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        if (onRefresh != null) {
+            if (isLoading) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), color = tint, strokeWidth = 2.dp)
+            } else {
+                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp), tint = tint)
+            }
+        }
+        if (!isLoading) {
+            Text(text = appString(R.string.ui_no_lyrics_yet), style = MaterialTheme.typography.bodyMedium, color = tint)
+        }
+    }
 }
 
 @Composable
@@ -179,7 +193,7 @@ internal fun NowPlayingLyricsSurface(
     onSeekTo: (Long) -> Unit,
     onTimelinePlay: ((Long) -> Unit)? = null,
     onAddLyrics: (() -> Unit)? = null,
-    emptyLyricsMotion: Modifier = Modifier,
+    onReloadLyrics: (() -> Unit)? = null,
     transparentTimelineControls: Boolean = false,
     interactionEnabled: Boolean = true,
     stableFocusAnchor: Boolean = false,
@@ -209,16 +223,14 @@ internal fun NowPlayingLyricsSurface(
             )
         }
         if (lyrics.isEmpty()) {
-            if (contentVisible) {
-                Column(
-                    modifier = Modifier.align(Alignment.Center).then(emptyLyricsMotion).padding(horizontal = 24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    NowPlayingEmptyLyrics()
-                    if (onAddLyrics != null) {
-                        Spacer(modifier = Modifier.height(14.dp))
-                        NowPlayingAddLyricsButton(onClick = onAddLyrics, enabled = effectiveInteractionEnabled)
-                    }
+            Column(
+                modifier = Modifier.align(Alignment.Center).padding(horizontal = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                NowPlayingEmptyLyrics(onReloadLyrics, isLoading = !contentVisible, interactionEnabled = interactionEnabled)
+                if (contentVisible && onAddLyrics != null) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    NowPlayingAddLyricsButton(onClick = onAddLyrics, enabled = effectiveInteractionEnabled)
                 }
             }
         } else {

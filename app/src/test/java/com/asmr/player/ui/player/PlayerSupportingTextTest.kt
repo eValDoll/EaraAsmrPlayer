@@ -7,11 +7,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
@@ -36,13 +44,15 @@ class PlayerSupportingTextTest {
     val compose = createEaraComposeRule()
 
     @Test
-    fun emptyLyricsShowsNeutralTextWithoutAReloadButtonInBothLayouts() {
+    fun emptyLyricsLabelAndIconShareOneReloadActionInBothLayouts() {
         val surfaceCase = mutableStateOf(surfaceCases.first())
         val expanded = mutableStateOf(false)
+        var reloads = 0
+        var lyricsPageOpens = 0
         compose.setContent {
             PlayerTextTheme(surfaceCase.value) {
                 val colors = rememberLyricReadableColors(accentColor = AsmrTheme.colorScheme.primary)
-                Box(modifier = Modifier.fillMaxWidth().height(240.dp)) {
+                Box(modifier = Modifier.fillMaxWidth().height(240.dp).testTag("lyrics-area")) {
                     if (expanded.value) {
                         NowPlayingLyricsSurface(
                             isLandscape = false,
@@ -52,17 +62,33 @@ class PlayerSupportingTextTest {
                             spectrumColor = Color.Magenta,
                             lyricsPageSettings = LyricsPageSettings(),
                             onSeekTo = {},
+                            onReloadLyrics = { reloads++ },
                         )
                     } else {
                         NowPlayingLyricsPreview(
                             lyrics = emptyList(),
                             currentPosition = 0L,
-                            onOpenLyrics = {},
+                            onOpenLyrics = { lyricsPageOpens++ },
                             colors = colors,
+                            onReloadLyrics = { reloads++ },
                         )
                     }
                 }
             }
+        }
+
+        listOf(false, true).forEach { useExpandedLayout ->
+            compose.runOnIdle { expanded.value = useExpandedLayout }
+            val button = compose.onNodeWithText("暂无歌词").assertHasClickAction()
+            assertEquals("重新加载字幕", button.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
+            compose.onNodeWithTag("lyrics-area").performTouchInput { swipeDown() }
+            compose.onNodeWithTag("lyrics-area").performTouchInput { swipeUp() }
+            button.performTouchInput { click(Offset(width * 0.15f, centerY)) }
+            button.performTouchInput { click(Offset(width * 0.75f, centerY)) }
+        }
+        compose.runOnIdle {
+            assertEquals(4, reloads)
+            assertEquals(0, lyricsPageOpens)
         }
 
         val emptyLabelSize = textStyle("暂无歌词").fontSize
