@@ -487,39 +487,62 @@ fun SettingsScreen(
                                     }
                                 }
                             }
-                            SettingsDropdownSelector(
-                                label = appString(R.string.ui_download_concurrency),
-                                value = downloadConcurrency.toString(),
-                                options = remember { DOWNLOAD_CONCURRENCY_RANGE.associate { it.toString() to it.toString() } },
-                                onSelect = { viewModel.setDownloadConcurrency(it.toInt()) },
+                            var draftConcurrency by remember(downloadConcurrency) {
+                                mutableFloatStateOf(downloadConcurrency.toFloat())
+                            }
+                            SettingsSliderRow(
+                                text = appString(R.string.ui_download_concurrency, draftConcurrency.roundToInt()),
+                                value = draftConcurrency,
+                                range = DOWNLOAD_CONCURRENCY_RANGE.first.toFloat()..DOWNLOAD_CONCURRENCY_RANGE.last.toFloat(),
+                                stepSize = 1f,
+                                onValueChange = { draftConcurrency = it },
+                                onValueChangeFinished = { viewModel.setDownloadConcurrency(draftConcurrency.roundToInt()) },
+                                colors = SliderDefaults.colors(
+                                    thumbColor = colorScheme.primaryStrong,
+                                    activeTrackColor = colorScheme.primaryStrong,
+                                    inactiveTrackColor = colorScheme.primarySoft,
+                                    activeTickColor = colorScheme.onPrimary,
+                                    inactiveTickColor = colorScheme.primaryStrong,
+                                ),
+                                onHorizontalControlInteractionChanged = onHorizontalControlInteractionChanged,
                             )
                         }
                     }
                     item(key = "library_maintenance") {
                         SettingsDetailCard {
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
                                 FilledTonalButton(
                                     onClick = { libraryViewModel.scanAllRoots() },
+                                    modifier = Modifier.weight(1f).fillMaxHeight(),
                                     colors = libraryButtonColors,
                                     enabled = !isGlobalSyncRunning,
                                 ) {
                                     Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(8.dp))
-                                    Text(appString(R.string.ui_refresh_local))
+                                    Text(
+                                        appString(if (localStorage) R.string.ui_refresh_local else R.string.ui_refresh_nas),
+                                        textAlign = TextAlign.Center,
+                                    )
                                 }
                                 FilledTonalButton(
                                     onClick = { libraryViewModel.syncMetadata() },
+                                    modifier = Modifier.weight(1f).fillMaxHeight(),
                                     colors = libraryButtonColors,
                                     enabled = !isGlobalSyncRunning,
                                 ) {
                                     Icon(Icons.Rounded.CloudSync, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(8.dp))
-                                    Text(appString(R.string.ui_cloud_sync))
+                                    Text(appString(R.string.ui_cloud_sync), textAlign = TextAlign.Center)
                                 }
                             }
                             bulkProgress?.let { progress ->
                                 val title = when (progress.phase) {
-                                    BulkPhase.ScanningLocal -> appString(R.string.ui_scanning_local_library)
+                                    BulkPhase.ScanningLocal -> appString(
+                                        if (localStorage) R.string.ui_scanning_local_library else R.string.ui_scanning_nas,
+                                    )
                                     BulkPhase.SyncingCloud -> appString(R.string.ui_cloud_sync_in_progress)
                                 }
                                 Surface(
@@ -2556,6 +2579,7 @@ private fun SettingsSliderRow(
     onValueChange: (Float) -> Unit,
     onValueChangeFinished: (() -> Unit)? = null,
     interactionSource: MutableInteractionSource? = null,
+    colors: SliderColors = SliderDefaults.colors(),
     onHorizontalControlInteractionChanged: (Boolean) -> Unit = {}
 ) {
     val sliderInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
@@ -2585,6 +2609,7 @@ private fun SettingsSliderRow(
             valueRange = range,
             steps = steps,
             onValueChangeFinished = onValueChangeFinished,
+            colors = colors,
             interactionSource = sliderInteractionSource,
             modifier = Modifier.fillMaxWidth()
         )

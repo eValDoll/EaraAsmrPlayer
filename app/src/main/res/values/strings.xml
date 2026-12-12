@@ -860,6 +860,7 @@
     <string name="ui_society">"Circle %1$s"</string>
     <string name="ui_exclude_tag">"Exclude tag %1$s"</string>
     <string name="ui_scanning_local_library" formatted="false">"Scanning local library"</string>
+    <string name="ui_scanning_nas">Scanning NAS</string>
     <string name="ui_cloud_sync_in_progress" formatted="false">"Cloud sync in progress"</string>
     <string name="ui_progress">"Progress %1$s/%2$s"</string>
     <string name="ui_scanning">"Scanning: %1$s"</string>
@@ -891,6 +892,7 @@
     <string name="ui_this_directory_contains_an_existing_scan_directory_please" formatted="false">"This directory contains an existing scan directory, please remove the subdirectory first"</string>
     <string name="ui_scan_directory_added" formatted="false">"Scan directory added"</string>
     <string name="ui_refresh_local" formatted="false">"Refresh local"</string>
+    <string name="ui_refresh_nas">Refresh NAS</string>
     <string name="ui_scan_completed" formatted="false">"Scan completed"</string>
     <string name="ui_scan_canceled" formatted="false">"Scan canceled"</string>
     <string name="ui_scan_failed">"Scan failed: %1$s"</string>
@@ -1137,7 +1139,7 @@
     <string name="ui_about" formatted="false">"About"</string>
     <string name="ui_view_version_information_and_check_for_app_updates" formatted="false">"View version information and check for app updates"</string>
     <string name="ui_unable_to_obtain_read_and_write_permissions_for" formatted="false">"Unable to obtain read and write permissions for the download directory"</string>
-    <string name="ui_download_concurrency">Concurrent downloads</string>
+    <string name="ui_download_concurrency">Concurrent downloads (%1$d)</string>
     <string name="ui_download_catalog" formatted="false">"Download catalog"</string>
     <string name="ui_select_directory" formatted="false">"Select directory"</string>
     <string name="ui_reset_default" formatted="false">"reset default"</string>
