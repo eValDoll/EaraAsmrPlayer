@@ -1013,7 +1013,7 @@ class LibraryViewModel @Inject constructor(
     fun scanAllRoots(userInitiated: Boolean = true) {
         viewModelScope.launch {
             val token = syncCoordinator.tryBegin() ?: run {
-                showSyncBusy(appString(R.string.ui_refresh_local))
+                showSyncBusy(appString(if (LibraryWorkspace.nas) R.string.ui_refresh_nas else R.string.ui_refresh_local))
                 return@launch
             }
             try {

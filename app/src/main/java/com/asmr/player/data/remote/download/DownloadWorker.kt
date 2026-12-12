@@ -20,6 +20,7 @@ import com.asmr.player.data.remote.NetworkHeaders
 import com.asmr.player.data.remote.dlsite.descrambleDlsitePlayImageFile
 import com.asmr.player.data.local.db.AppDatabaseProvider
 import com.asmr.player.data.repository.AudioMetadataCache
+import com.asmr.player.data.settings.DOWNLOAD_CONCURRENCY_RANGE
 import com.asmr.player.util.SubtitleMatchSupport
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -30,10 +31,9 @@ import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.ExecutorCoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
@@ -44,7 +44,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.zip.ZipException
-import java.util.concurrent.Executors
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
 private class SessionCookieJar : CookieJar {
@@ -109,7 +108,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
         fun okHttpClient(): OkHttpClient
     }
 
-    override suspend fun doWork(): ListenableWorker.Result = withContext(downloadDispatcher(applicationContext)) {
+    override suspend fun doWork(): ListenableWorker.Result = withContext(downloadDispatcher) {
         val target = inputData.getString("targetDir").orEmpty()
         val resource = DownloadStorageGateway(applicationContext).stableIdentity(target) + "/" + inputData.getString("fileName").orEmpty()
         val database = AppDatabaseProvider.get(applicationContext)
@@ -491,38 +490,8 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
         private const val DOWNLOAD_BUFFER_SIZE = 64 * 1024
         private const val PROGRESS_UPDATE_INTERVAL_MS = 1_000L
 
-        @Volatile
-        private var lowRamDispatcher: ExecutorCoroutineDispatcher? = null
-
-        @Volatile
-        private var defaultDispatcher: ExecutorCoroutineDispatcher? = null
-
-        private val dispatcherLock = Any()
-
-        private fun downloadDispatcher(context: Context): CoroutineDispatcher {
-            val lowRamDevice = DownloadRuntimeConfig.isLowRamDevice(context)
-            val existing = if (lowRamDevice) lowRamDispatcher else defaultDispatcher
-            if (existing != null) return existing
-
-            return synchronized(dispatcherLock) {
-                val cached = if (lowRamDevice) lowRamDispatcher else defaultDispatcher
-                if (cached != null) {
-                    cached
-                } else {
-                    // Each file maps to its own worker, so we cap download execution here to
-                    // avoid dozens of concurrent network streams overwhelming low-memory phones.
-                    val created = Executors
-                        .newFixedThreadPool(DownloadRuntimeConfig.maxConcurrentDownloads(context))
-                        .asCoroutineDispatcher()
-                    if (lowRamDevice) {
-                        lowRamDispatcher = created
-                    } else {
-                        defaultDispatcher = created
-                    }
-                    created
-                }
-            }
-        }
+        @OptIn(ExperimentalCoroutinesApi::class)
+        private val downloadDispatcher = Dispatchers.IO.limitedParallelism(DOWNLOAD_CONCURRENCY_RANGE.last)
     }
 }
 

@@ -5,6 +5,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -26,24 +30,34 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun WebDavStorageSection(onSwitch: (WebDavLocation?, String) -> Unit) {
-    val colors = AsmrTheme.colorScheme
+internal fun WebDavStorageSection(
+    colors: SegmentedButtonColors,
+    onSwitch: (WebDavLocation?, String) -> Unit,
+) {
     var edit by remember { mutableStateOf(false) }
+    val nas = LibraryWorkspace.nas
+    val shape = RoundedCornerShape(12.dp)
     Text(stringResource(R.string.storage_mode), style = MaterialTheme.typography.titleSmall)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(false to stringResource(R.string.storage_local), true to "NAS · WebDAV").forEach { (nas, label) ->
-            FilterChip(
-                selected = nas == LibraryWorkspace.nas,
-                onClick = { if (nas) edit = true else if (LibraryWorkspace.nas) onSwitch(null, "") },
-                label = { Text(label) },
-                colors = FilterChipDefaults.filterChipColors(
-                    containerColor = colors.surface, labelColor = colors.textSecondary,
-                    selectedContainerColor = colors.primarySoft, selectedLabelColor = colors.primaryStrong,
-                ),
-                border = FilterChipDefaults.filterChipBorder(enabled = true, selected = nas == LibraryWorkspace.nas,
-                    borderColor = colors.textTertiary, selectedBorderColor = colors.primaryStrong),
-            )
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        SegmentedButton(
+            selected = !nas,
+            onClick = { if (nas) onSwitch(null, "") },
+            shape = SegmentedButtonDefaults.itemShape(0, 2, shape),
+            colors = colors,
+            icon = { Icon(Icons.Rounded.Folder, contentDescription = null, modifier = Modifier.size(18.dp)) },
+        ) {
+            Text(stringResource(R.string.storage_local))
+        }
+        SegmentedButton(
+            selected = nas,
+            onClick = { edit = true },
+            shape = SegmentedButtonDefaults.itemShape(1, 2, shape),
+            colors = colors,
+            icon = { Icon(Icons.Rounded.Storage, contentDescription = null, modifier = Modifier.size(18.dp)) },
+        ) {
+            Text("NAS · WebDAV")
         }
     }
     if (edit) WebDavConnectionDialog(onDismiss = { edit = false }, onSwitch = { location, password ->
