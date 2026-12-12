@@ -89,6 +89,7 @@ import com.asmr.player.cache.AppCacheLimits
 import com.asmr.player.cache.AppCacheState
 import com.asmr.player.data.remote.download.DownloadDestination
 import com.asmr.player.data.settings.CoverPreviewMode
+import com.asmr.player.data.settings.DOWNLOAD_CONCURRENCY_RANGE
 import com.asmr.player.data.settings.DeepSeekReasoningEffort
 import com.asmr.player.data.settings.DeepSeekTranslationSettings
 import com.asmr.player.data.settings.LyricsPageSettings
@@ -239,6 +240,7 @@ fun SettingsScreen(
     val autoUpdateCheckEnabled by viewModel.autoUpdateCheckEnabled.collectAsStateWhileActive(aboutDataActive)
     val scanRoots by libraryViewModel.scanRoots.collectAsStateWhileActive(localLibraryDataActive)
     val downloadDestination by viewModel.downloadDestination.collectAsStateWhileActive(localLibraryDataActive)
+    val downloadConcurrency by viewModel.downloadConcurrency.collectAsStateWhileActive(localLibraryDataActive)
     val bulkProgress by libraryViewModel.bulkProgress.collectAsStateWhileActive(localLibraryDataActive)
     val isGlobalSyncRunning by libraryViewModel.isGlobalSyncRunning.collectAsStateWhileActive(localLibraryDataActive)
     val context = LocalContext.current
@@ -425,198 +427,225 @@ fun SettingsScreen(
                     }
 
                 if (currentSection == SettingsSection.LocalLibrary) {
+                    val localStorage = !LibraryWorkspace.nas
+                    val libraryButtonColors = ButtonColors(
+                        containerColor = colorScheme.primarySoft,
+                        contentColor = if (colorScheme.isDark) colorScheme.onPrimaryContainer else colorScheme.primaryStrong,
+                        disabledContainerColor = colorScheme.primarySoft.copy(alpha = 0.48f),
+                        disabledContentColor = colorScheme.textTertiary,
+                    )
+                    val libraryTextButtonColors = ButtonColors(
+                        containerColor = Color.Transparent,
+                        contentColor = colorScheme.primaryStrong,
+                        disabledContainerColor = Color.Transparent,
+                        disabledContentColor = colorScheme.textTertiary,
+                    )
                     item(key = "storage_mode") {
-                        SettingsDetailCard { WebDavStorageSection(viewModel::switchLibrary) }
+                        SettingsDetailCard { WebDavStorageSection(segmentedButtonColors, viewModel::switchLibrary) }
                     }
-                    item(key = "group:local") {
+                    item(key = "library_downloads") {
                         SettingsDetailCard {
-                val isDark = AsmrTheme.colorScheme.isDark
-                val buttonColors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = colorScheme.primarySoft,
-                    contentColor = if (isDark) colorScheme.onPrimaryContainer else colorScheme.primaryStrong
-                )
-
-                Text(androidx.compose.ui.res.stringResource(R.string.ui_download_catalog), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = Color.Transparent,
-                    contentColor = colorScheme.onSurface,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Text(downloadDestination.label, style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            text = downloadDestination.displayPath,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colorScheme.textSecondary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (!LibraryWorkspace.nas) Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            FilledTonalButton(
-                                onClick = {
-                                    viewModel.requestDownloadDirectoryChange {
-                                        pickDownloadRootLauncher.launch(null)
-                                    }
-                                },
-                                modifier = Modifier.weight(1f),
-                                colors = buttonColors,
-                                enabled = !isGlobalSyncRunning,
-                            ) {
-                                Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = buttonColors.contentColor)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(androidx.compose.ui.res.stringResource(R.string.ui_select_directory))
-                            }
-                            TextButton(
-                                onClick = {
-                                    viewModel.requestDownloadDirectoryChange {
-                                        pendingDownloadDestination = DownloadDestination.Default(
-                                            root = File(context.getExternalFilesDir(null), LibraryWorkspace.name("albums")).absolutePath,
-                                        )
-                                    }
-                                },
-                                enabled = downloadDestination is DownloadDestination.DocumentTree && !isGlobalSyncRunning,
-                            ) {
-                                Text(androidx.compose.ui.res.stringResource(R.string.ui_reset_default))
-                            }
-                        }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    FilledTonalButton(
-                        onClick = { libraryViewModel.scanAllRoots() },
-                        modifier = Modifier.weight(1f),
-                        colors = buttonColors,
-                        enabled = !isGlobalSyncRunning
-                    ) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = null, tint = buttonColors.contentColor)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(androidx.compose.ui.res.stringResource(R.string.ui_refresh_local))
-                    }
-                    FilledTonalButton(
-                        onClick = { libraryViewModel.syncMetadata() },
-                        modifier = Modifier.weight(1f),
-                        colors = buttonColors,
-                        enabled = !isGlobalSyncRunning
-                    ) {
-                        Icon(Icons.Rounded.CloudSync, contentDescription = null, tint = buttonColors.contentColor)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(androidx.compose.ui.res.stringResource(R.string.ui_cloud_sync))
-                    }
-                }
-
-                if (!LibraryWorkspace.nas) FilledTonalButton(
-                    onClick = { pickRootLauncher.launch(null) },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = buttonColors
-                ) {
-                    Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = buttonColors.contentColor)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(androidx.compose.ui.res.stringResource(R.string.ui_add_directory))
-                }
-
-                bulkProgress?.let { progress ->
-                    val title = when (progress.phase) {
-                        BulkPhase.ScanningLocal -> appString(R.string.ui_scanning_local_library)
-                        BulkPhase.SyncingCloud -> appString(R.string.ui_cloud_sync_in_progress)
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = colorScheme.surface.copy(alpha = 0.35f),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                    if (progress.currentAlbumTitle.isNotBlank()) {
-                                        Text(
-                                            text = appString(R.string.ui_album_456ccf, progress.current, progress.total, progress.currentAlbumTitle),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = colorScheme.textSecondary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    } else {
-                                        Text(
-                                            text = appString(R.string.ui_progress, progress.current, progress.total),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = colorScheme.textSecondary
-                                        )
-                                    }
-                                }
-                                TextButton(onClick = { libraryViewModel.cancelBulkTask() }) { Text(androidx.compose.ui.res.stringResource(R.string.ui_cancel)) }
-                            }
-                            if (progress.total > 0) {
-                                LinearProgressIndicator(
-                                    progress = { progress.fraction },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            } else {
-                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                            }
-                            if (progress.currentFile.isNotBlank()) {
+                            Text(
+                                appString(R.string.ui_download_catalog),
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(downloadDestination.label, style = MaterialTheme.typography.bodyMedium)
                                 Text(
-                                    text = appString(R.string.ui_scanning, progress.currentFile),
+                                    text = downloadDestination.displayPath,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colorScheme.textSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
+                            }
+                            if (localStorage) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilledTonalButton(
+                                        onClick = {
+                                            viewModel.requestDownloadDirectoryChange { pickDownloadRootLauncher.launch(null) }
+                                        },
+                                        colors = libraryButtonColors,
+                                        enabled = !isGlobalSyncRunning,
+                                    ) {
+                                        Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(appString(R.string.ui_select_directory))
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            viewModel.requestDownloadDirectoryChange {
+                                                pendingDownloadDestination = DownloadDestination.Default(
+                                                    root = File(context.getExternalFilesDir(null), LibraryWorkspace.name("albums")).absolutePath,
+                                                )
+                                            }
+                                        },
+                                        colors = libraryTextButtonColors,
+                                        enabled = downloadDestination is DownloadDestination.DocumentTree && !isGlobalSyncRunning,
+                                    ) {
+                                        Text(appString(R.string.ui_reset_default))
+                                    }
+                                }
+                            }
+                            SettingsDropdownSelector(
+                                label = appString(R.string.ui_download_concurrency),
+                                value = downloadConcurrency.toString(),
+                                options = remember { DOWNLOAD_CONCURRENCY_RANGE.associate { it.toString() to it.toString() } },
+                                onSelect = { viewModel.setDownloadConcurrency(it.toInt()) },
+                            )
+                        }
+                    }
+                    item(key = "library_maintenance") {
+                        SettingsDetailCard {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilledTonalButton(
+                                    onClick = { libraryViewModel.scanAllRoots() },
+                                    colors = libraryButtonColors,
+                                    enabled = !isGlobalSyncRunning,
+                                ) {
+                                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(appString(R.string.ui_refresh_local))
+                                }
+                                FilledTonalButton(
+                                    onClick = { libraryViewModel.syncMetadata() },
+                                    colors = libraryButtonColors,
+                                    enabled = !isGlobalSyncRunning,
+                                ) {
+                                    Icon(Icons.Rounded.CloudSync, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(appString(R.string.ui_cloud_sync))
+                                }
+                            }
+                            bulkProgress?.let { progress ->
+                                val title = when (progress.phase) {
+                                    BulkPhase.ScanningLocal -> appString(R.string.ui_scanning_local_library)
+                                    BulkPhase.SyncingCloud -> appString(R.string.ui_cloud_sync_in_progress)
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = colorScheme.surface.copy(alpha = 0.35f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                                if (progress.currentAlbumTitle.isNotBlank()) {
+                                                    Text(
+                                                        text = appString(R.string.ui_album_456ccf, progress.current, progress.total, progress.currentAlbumTitle),
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = colorScheme.textSecondary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                } else {
+                                                    Text(
+                                                        text = appString(R.string.ui_progress, progress.current, progress.total),
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = colorScheme.textSecondary
+                                                    )
+                                                }
+                                            }
+                                            TextButton(
+                                                onClick = { libraryViewModel.cancelBulkTask() },
+                                                colors = libraryTextButtonColors,
+                                            ) {
+                                                Text(appString(R.string.ui_cancel))
+                                            }
+                                        }
+                                        if (progress.total > 0) {
+                                            LinearProgressIndicator(
+                                                progress = { progress.fraction },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                color = colorScheme.primaryStrong,
+                                                trackColor = colorScheme.primarySoft,
+                                            )
+                                        } else {
+                                            LinearProgressIndicator(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                color = colorScheme.primaryStrong,
+                                                trackColor = colorScheme.primarySoft,
+                                            )
+                                        }
+                                        if (progress.currentFile.isNotBlank()) {
+                                            Text(
+                                                text = appString(R.string.ui_scanning, progress.currentFile),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = colorScheme.textSecondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
-                }
-
-                if (!LibraryWorkspace.nas) Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(androidx.compose.ui.res.stringResource(R.string.ui_directory_added), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                    if (scanRoots.isEmpty()) {
-                        Text(androidx.compose.ui.res.stringResource(R.string.ui_none_yet), style = MaterialTheme.typography.bodySmall, color = colorScheme.textSecondary)
-                    } else {
-                        scanRoots.forEach { root ->
-                            val label = remember(root) { formatTreeRootLabel(root) }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(label, style = MaterialTheme.typography.bodyMedium)
+                    if (localStorage) {
+                        item(key = "library_scan_roots") {
+                            SettingsDetailCard {
+                                Text(appString(R.string.ui_directory_added), style = MaterialTheme.typography.titleSmall)
+                                if (scanRoots.isEmpty()) {
                                     Text(
-                                        documentTreeDisplayPath(context, root),
+                                        appString(R.string.ui_none_yet),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = colorScheme.textSecondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
-                                IconButton(onClick = { libraryViewModel.scanSingleRoot(root) }, enabled = !isGlobalSyncRunning) {
-                                    Icon(Icons.Rounded.Refresh, contentDescription = null, tint = colorScheme.onSurface)
+                                scanRoots.forEach { root ->
+                                    val label = remember(root) { formatTreeRootLabel(root) }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(label, style = MaterialTheme.typography.bodyMedium)
+                                            Text(
+                                                documentTreeDisplayPath(context, root),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = colorScheme.textSecondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        val rootActionColors = IconButtonDefaults.iconButtonColors(
+                                            contentColor = colorScheme.onSurface,
+                                            disabledContentColor = colorScheme.textTertiary,
+                                        )
+                                        IconButton(
+                                            onClick = { libraryViewModel.scanSingleRoot(root) },
+                                            enabled = !isGlobalSyncRunning,
+                                            colors = rootActionColors,
+                                        ) {
+                                            Icon(Icons.Rounded.Refresh, contentDescription = appString(R.string.ui_refresh_local))
+                                        }
+                                        IconButton(
+                                            onClick = { libraryViewModel.syncMetadataForRoot(root) },
+                                            enabled = !isGlobalSyncRunning,
+                                            colors = rootActionColors,
+                                        ) {
+                                            Icon(Icons.Rounded.CloudSync, contentDescription = appString(R.string.ui_cloud_sync))
+                                        }
+                                        IconButton(onClick = { pendingRemoveRoot = root }, colors = rootActionColors) {
+                                            Icon(Icons.Rounded.Delete, contentDescription = appString(R.string.ui_delete))
+                                        }
+                                    }
                                 }
-                                IconButton(onClick = { libraryViewModel.syncMetadataForRoot(root) }, enabled = !isGlobalSyncRunning) {
-                                    Icon(Icons.Rounded.CloudSync, contentDescription = null, tint = colorScheme.onSurface)
-                                }
-                                IconButton(onClick = { pendingRemoveRoot = root }) {
-                                    Icon(Icons.Rounded.Delete, contentDescription = null, tint = colorScheme.onSurface)
+                                FilledTonalButton(
+                                    onClick = { pickRootLauncher.launch(null) },
+                                    colors = libraryButtonColors,
+                                ) {
+                                    Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(appString(R.string.ui_add_directory))
                                 }
                             }
-                            }
+                        }
                     }
-                }
-            }
-        }
                 }
 
                 if (currentSection == SettingsSection.BlockedKeywords) {

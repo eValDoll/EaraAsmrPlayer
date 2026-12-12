@@ -1137,6 +1137,7 @@
     <string name="ui_about" formatted="false">"About"</string>
     <string name="ui_view_version_information_and_check_for_app_updates" formatted="false">"View version information and check for app updates"</string>
     <string name="ui_unable_to_obtain_read_and_write_permissions_for" formatted="false">"Unable to obtain read and write permissions for the download directory"</string>
+    <string name="ui_download_concurrency">Concurrent downloads</string>
     <string name="ui_download_catalog" formatted="false">"Download catalog"</string>
     <string name="ui_select_directory" formatted="false">"Select directory"</string>
     <string name="ui_reset_default" formatted="false">"reset default"</string>

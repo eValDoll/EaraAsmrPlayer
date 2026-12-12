@@ -82,6 +82,8 @@ class SettingsRepository private constructor(
         )
     }
 
+    internal val downloadConcurrency = context.settingsDataStore.downloadConcurrency
+
     val libraryViewMode: Flow<Int> = context.settingsDataStore.data.map { prefs ->
         prefs[SettingsKeys.LIBRARY_VIEW_MODE] ?: 0
     }
@@ -512,6 +514,10 @@ class SettingsRepository private constructor(
                 it[SettingsKeys.APP_VOLUME_PERCENT] = AppVolume.clampPercent(percent)
             }
         }
+    }
+
+    internal suspend fun setDownloadConcurrency(limit: Int) {
+        context.settingsDataStore.edit { it[SettingsKeys.DOWNLOAD_CONCURRENCY] = limit.coerceIn(DOWNLOAD_CONCURRENCY_RANGE) }
     }
 
     suspend fun setAppCacheMaxSizeMb(sizeMb: Int) {

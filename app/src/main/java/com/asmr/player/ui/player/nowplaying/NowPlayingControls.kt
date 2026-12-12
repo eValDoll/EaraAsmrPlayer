@@ -430,7 +430,7 @@ internal fun PlayerMoreActions(
                 val panelColor = lerp(colors.surface, accentColor, if (colors.isDark) 0.24f else 0.12f)
                 val itemIconColor = lerp(colors.onSurface, accentColor, 0.36f)
                 Surface(
-                    modifier = Modifier.width(144.dp),
+                    modifier = Modifier.widthIn(min = 144.dp).width(IntrinsicSize.Max),
                     shape = RoundedCornerShape(14.dp),
                     color = panelColor.copy(alpha = 0.96f),
                     contentColor = colors.onSurface,
@@ -506,7 +506,13 @@ private fun PlayerMoreAction(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(icon, contentDescription = null, tint = iconColor, modifier = Modifier.size(18.dp))
-        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+        Text(
+            label,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
         if (checked == true) {
             Icon(Icons.Rounded.Check, contentDescription = null, tint = iconColor, modifier = Modifier.size(16.dp))
         } else if (checked == false) {

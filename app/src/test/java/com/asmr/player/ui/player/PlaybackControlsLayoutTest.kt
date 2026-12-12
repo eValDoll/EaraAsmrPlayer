@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.Alignment
@@ -17,6 +19,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.asmr.player.i18n.AppLanguage
 import com.asmr.player.ui.createEaraComposeRule
 import com.asmr.player.ui.common.FloatingLyricsControl
 import com.asmr.player.ui.common.ThemedDropdownMenuPositionProvider
@@ -26,6 +29,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -165,6 +169,42 @@ class PlaybackControlsLayoutTest {
         composeRule.onNodeWithText("悬浮字幕").assertIsOff().performClick()
         composeRule.onNodeWithContentDescription("定时").assertIsDisplayed().performClick()
         composeRule.runOnIdle { assertEquals("定时", selectedActions.last()) }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-port")
+    fun englishMoreMenuShowsFullLabelsOnOneLine() {
+        RuntimeEnvironment.setQualifiers("+en-rUS")
+        AppLanguage.refresh()
+        try {
+            composeRule.setContent {
+                AsmrPlayerTheme {
+                    Box(Modifier.width(320.dp), contentAlignment = Alignment.TopEnd) {
+                        PlayerMoreActions(
+                            onShowEqualizer = {},
+                            onToggleSliceMode = {},
+                            sliceModeEnabled = true,
+                            onManageTags = {},
+                            floatingLyricsControl = FloatingLyricsControl(checked = true) {},
+                        )
+                    }
+                }
+            }
+
+            composeRule.onNodeWithContentDescription("More actions").performClick()
+            for (label in listOf("Sound effects", "Slice play", "Tag", "Floating subtitles")) {
+                val layouts = mutableListOf<TextLayoutResult>()
+                composeRule.onNodeWithText(label, useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                val layout = layouts.single()
+                assertEquals(label, 1, layout.lineCount)
+                assertTrue(label, !layout.isLineEllipsized(0))
+            }
+        } finally {
+            RuntimeEnvironment.setQualifiers("+zh-rCN")
+            AppLanguage.refresh()
+        }
     }
 
     @Test

@@ -1,14 +1,26 @@
 package com.asmr.player.data.settings
 
 import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.map
 
 val Context.settingsDataStore by preferencesDataStore(name = "settings")
+
+internal const val DEFAULT_DOWNLOAD_CONCURRENCY = 2
+internal val DOWNLOAD_CONCURRENCY_RANGE = DEFAULT_DOWNLOAD_CONCURRENCY..8
+
+internal val DataStore<Preferences>.downloadConcurrency
+    get() = data.map { preferences ->
+        (preferences[SettingsKeys.DOWNLOAD_CONCURRENCY] ?: DEFAULT_DOWNLOAD_CONCURRENCY)
+            .coerceIn(DOWNLOAD_CONCURRENCY_RANGE)
+    }
 
 object SettingsKeys {
     val APP_VOLUME_PERCENT = intPreferencesKey("app_volume_percent")
@@ -22,6 +34,7 @@ object SettingsKeys {
     val HOT_LISTENING_VIEW_MODE = intPreferencesKey("hot_listening_view_mode")
     val HOT_LISTENING_SORT_MODE = stringPreferencesKey("hot_listening_sort_mode")
     val SEARCH_BLOCKED_KEYWORDS = stringPreferencesKey("search_blocked_keywords")
+    internal val DOWNLOAD_CONCURRENCY = intPreferencesKey("download_concurrency")
     val DOWNLOAD_DIRECTORY_TREE_URI = stringPreferencesKey("download_directory_tree_uri")
     val DOWNLOAD_DIRECTORY_LABEL = stringPreferencesKey("download_directory_label")
     val GENERATED_SUBTITLE_FILE_BACKFILL_VERSION = intPreferencesKey("generated_subtitle_file_backfill_version")

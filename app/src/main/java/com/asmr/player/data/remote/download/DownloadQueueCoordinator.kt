@@ -6,10 +6,13 @@ import androidx.work.*
 import com.asmr.player.data.local.db.AppDatabaseProvider
 import com.asmr.player.data.local.db.dao.DownloadDao
 import com.asmr.player.data.local.db.entities.DownloadItemEntity
+import com.asmr.player.data.settings.downloadConcurrency
+import com.asmr.player.data.settings.settingsDataStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -112,7 +115,8 @@ object DownloadQueueCoordinator {
             val dao = AppDatabaseProvider.get(appContext).downloadDao()
             reconcileActiveItems(appContext, wm, dao)
 
-            val availableSlots = DownloadRuntimeConfig.maxConcurrentDownloads(appContext) - dao.countActiveItems()
+            val limit = appContext.settingsDataStore.downloadConcurrency.first()
+            val availableSlots = limit - dao.countActiveItems()
             if (availableSlots <= 0) return
 
             val hasQueuedItems = dao.getQueuedItems(limit = 1).isNotEmpty()

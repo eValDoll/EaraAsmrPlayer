@@ -1137,6 +1137,7 @@
     <string name="ui_about" formatted="false">"关于"</string>
     <string name="ui_view_version_information_and_check_for_app_updates" formatted="false">"查看版本信息并检查应用更新"</string>
     <string name="ui_unable_to_obtain_read_and_write_permissions_for" formatted="false">"无法获取下载目录读写权限"</string>
+    <string name="ui_download_concurrency">下载并发数</string>
     <string name="ui_download_catalog" formatted="false">"下载目录"</string>
     <string name="ui_select_directory" formatted="false">"选择目录"</string>
     <string name="ui_reset_default" formatted="false">"重置默认"</string>

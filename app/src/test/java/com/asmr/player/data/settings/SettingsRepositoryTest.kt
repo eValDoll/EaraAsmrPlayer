@@ -153,6 +153,26 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun downloadConcurrency_defaultsForOlderSettingsAndPersistsEachAllowedValue() = runBlocking {
+        dataStore.edit { it[SettingsKeys.DOWNLOAD_DIRECTORY_LABEL] = "Existing folder" }
+
+        assertEquals(2, repository.downloadConcurrency.first())
+        for (limit in 2..8) {
+            repository.setDownloadConcurrency(limit)
+            assertEquals(limit, SettingsRepository(dataStore).downloadConcurrency.first())
+        }
+        assertEquals("Existing folder", dataStore.data.first()[SettingsKeys.DOWNLOAD_DIRECTORY_LABEL])
+    }
+
+    @Test
+    fun downloadConcurrency_staysWithinSupportedLimits() = runBlocking {
+        dataStore.edit { it[SettingsKeys.DOWNLOAD_CONCURRENCY] = 1 }
+        assertEquals(2, repository.downloadConcurrency.first())
+        repository.setDownloadConcurrency(9)
+        assertEquals(8, dataStore.data.first()[SettingsKeys.DOWNLOAD_CONCURRENCY])
+    }
+
+    @Test
     fun appCacheMaxSizeMb_defaultsTo150() = runBlocking {
         assertEquals(AppCacheLimits.DefaultSizeMb, repository.appCacheMaxSizeMb.first())
     }

@@ -21,9 +21,11 @@ import com.asmr.player.data.remote.download.DownloadDestination
 import com.asmr.player.data.remote.download.DownloadDestinationStore
 import com.asmr.player.data.remote.download.DownloadDirectoryChangeResult
 import com.asmr.player.data.remote.download.DownloadDirectoryCoordinator
+import com.asmr.player.data.remote.download.DownloadQueueCoordinator
 import com.asmr.player.data.remote.update.GitHubUpdateClient
 import com.asmr.player.data.remote.update.UpdateRelease
 import com.asmr.player.data.settings.CoverPreviewMode
+import com.asmr.player.data.settings.DEFAULT_DOWNLOAD_CONCURRENCY
 import com.asmr.player.data.settings.DeepSeekReasoningEffort
 import com.asmr.player.data.settings.DeepSeekTranslationSettings
 import com.asmr.player.data.settings.AppProxyMode
@@ -154,6 +156,16 @@ class SettingsViewModel @Inject constructor(
             SharingStarted.WhileSubscribed(5_000),
             downloadDestinationStore.defaultDestination(),
         )
+
+    internal val downloadConcurrency = settingsRepository.downloadConcurrency
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DEFAULT_DOWNLOAD_CONCURRENCY)
+
+    internal fun setDownloadConcurrency(limit: Int) {
+        viewModelScope.launch {
+            settingsRepository.setDownloadConcurrency(limit)
+            DownloadQueueCoordinator.requestSchedule(context)
+        }
+    }
 
     internal fun switchLibrary(location: WebDavLocation?, password: String) {
         viewModelScope.launch {
