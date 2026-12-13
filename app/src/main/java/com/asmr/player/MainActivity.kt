@@ -69,6 +69,7 @@ import com.asmr.player.ui.common.OledBurnInProtectionBox
 import javax.inject.Inject
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 import androidx.lifecycle.lifecycleScope
@@ -109,17 +110,20 @@ class MainActivity : AppCompatActivity() {
         com.asmr.player.i18n.AppLanguage.refresh()
         lifecycleScope.launch {
             initialThemeBootstrapPreferences = settingsDataStore.loadThemeBootstrapPreferences()
+            val initialBottomNavigationOrder = settingsRepository.bottomNavigationOrder.first()
             if (isFinishing || isDestroyed) return@launch
             val startRouteFromIntent = intent.getStringExtra("start_route")
             setAppContent(
-                startRouteFromIntent = startRouteFromIntent
+                startRouteFromIntent = startRouteFromIntent,
+                initialBottomNavigationOrder = initialBottomNavigationOrder,
             )
         }
     }
 
     @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3WindowSizeClassApi::class)
     private fun setAppContent(
-        startRouteFromIntent: String?
+        startRouteFromIntent: String?,
+        initialBottomNavigationOrder: List<String>,
     ) {
         setContent {
             val windowSizeClass = calculateWindowSizeClass(this)
@@ -461,6 +465,7 @@ class MainActivity : AppCompatActivity() {
                         messageManager = messageManager,
                         listeningTracker = listeningTracker,
                         startRouteFromIntent = startRouteFromIntent,
+                        initialBottomNavigationOrder = initialBottomNavigationOrder,
                         onShowQueue = { overlaySheet = OverlaySheet.Queue },
                         onShowSleepTimer = { overlaySheet = OverlaySheet.SleepTimer },
                         onContentReady = { contentReady = true },

@@ -166,6 +166,7 @@ import com.asmr.player.ui.nav.BottomChrome
 import com.asmr.player.ui.nav.BottomChromeNavItem
 import com.asmr.player.ui.nav.Routes
 import com.asmr.player.ui.nav.bottomChromeNavItems
+import com.asmr.player.ui.nav.orderBottomChromeNavItems
 import com.asmr.player.ui.nav.bottomChromeOverlayHeight
 import com.asmr.player.ui.nav.isPrimaryRoute
 import com.asmr.player.ui.nav.resolvePrimaryRoute
@@ -909,6 +910,7 @@ fun MainContainer(
     messageManager: MessageManager,
     listeningTracker: ListeningTracker,
     startRouteFromIntent: String?,
+    initialBottomNavigationOrder: List<String>,
     onShowQueue: () -> Unit,
     onShowSleepTimer: () -> Unit,
     onContentReady: () -> Unit,
@@ -966,8 +968,9 @@ fun MainContainer(
     val startRoute = remember(startRouteFromIntent) {
         startRouteFromIntent?.trim().orEmpty()
     }
-    val initialDestination = remember(startRoute) {
-        if (startRoute == Routes.Search) Routes.Search else Routes.Library
+    val defaultNavItems = remember { bottomChromeNavItems() }
+    val initialDestination = rememberSaveable {
+        resolvePrimaryStartRoute(startRoute, defaultNavItems, initialBottomNavigationOrder)
     }
     var lastPrimaryRoute by rememberSaveable { mutableStateOf(initialDestination) }
     val currentPrimaryRoute = resolveCurrentPrimaryDestinationRoute(
@@ -988,7 +991,6 @@ fun MainContainer(
             albumDetailPageProgressReader = null
         }
     }
-    val bottomNavItems = remember { bottomChromeNavItems() }
     val storedMiniPlayerDisplayMode by settingsDataStore.miniPlayerDisplayMode.collectAsStateWithLifecycle(
         initialValue = MiniPlayerDisplayMode.CoverOnly.name
     )
@@ -997,7 +999,7 @@ fun MainContainer(
     fun requestMiniPlayerPlayFeedback() {
         miniPlayerPlayFeedbackSignal += 1L
     }
-    val primaryPagerRoutes = remember(bottomNavItems) { bottomNavItems.map { it.route } }
+    val primaryPagerRoutes = remember(defaultNavItems) { defaultNavItems.map { it.route } }
     val primaryPagePreloadState = remember(primaryPagerRoutes) {
         PrimaryPagePreloadState(primaryPagerRoutes.size)
     }
@@ -1067,6 +1069,12 @@ fun MainContainer(
     val downloadsViewModel: DownloadsViewModel = hiltViewModel(activityViewModelStoreOwner)
     val onlineAudioDownloadConfirmation by downloadsViewModel.onlineAudioDownloadConfirmation.collectAsStateWithLifecycle()
     val settingsViewModel: SettingsViewModel = hiltViewModel(activityViewModelStoreOwner)
+    val bottomNavigationOrder by settingsViewModel.bottomNavigationOrder.collectAsStateWithLifecycle(
+        initialValue = initialBottomNavigationOrder,
+    )
+    val bottomNavItems = remember(defaultNavItems, bottomNavigationOrder) {
+        orderBottomChromeNavItems(defaultNavItems, bottomNavigationOrder)
+    }
     val hasCurrentMediaItem by remember(playerViewModel) {
         playerViewModel.playback
             .map { it.currentMediaItem != null }
@@ -1090,7 +1098,7 @@ fun MainContainer(
     var hardwareVolumeOverlayInteracting by remember { mutableStateOf(false) }
     var hardwareVolumeOverlayHoldTick by remember { mutableLongStateOf(0L) }
     var lastHandledVolumeKeyTick by remember { mutableLongStateOf(0L) }
-    var lastLibraryBackPressElapsedRealtime by remember { mutableLongStateOf(0L) }
+    var lastRootBackPressElapsedRealtime by remember { mutableLongStateOf(0L) }
     var nowPlayingVolumeEventTick by remember { mutableLongStateOf(0L) }
     var lastNonZeroAppVolumePercent by rememberSaveable { mutableIntStateOf(AppVolume.DefaultPercent) }
     var hardwareVolumeOverlayBounds by remember { mutableStateOf<Rect?>(null) }
@@ -1570,11 +1578,6 @@ fun MainContainer(
         }
     }
 
-    LaunchedEffect(currentPrimaryRoute, hasPreviousBackStackEntry, nowPlayingVisible) {
-        if (currentPrimaryRoute != Routes.Library || hasPreviousBackStackEntry || nowPlayingVisible) {
-            lastLibraryBackPressElapsedRealtime = 0L
-        }
-    }
 
     LaunchedEffect(storedMiniPlayerDisplayMode) {
         miniPlayerDisplayMode = runCatching {
@@ -1697,20 +1700,20 @@ fun MainContainer(
         cancelPendingDetailNavigation = true
     }
 
-    BackHandler(
-        enabled = currentPrimaryRoute == Routes.Library &&
-            !hasPreviousBackStackEntry &&
-            !pendingDetailNavigation &&
-            !nowPlayingVisible
-    ) {
+    val backExitsApp = currentPrimaryRoute != null && !hasPreviousBackStackEntry &&
+        !pendingDetailNavigation && !nowPlayingVisible
+    LaunchedEffect(currentPrimaryRoute, backExitsApp) {
+        lastRootBackPressElapsedRealtime = 0L
+    }
+    BackHandler(enabled = backExitsApp) {
         val now = android.os.SystemClock.elapsedRealtime()
-        if (now - lastLibraryBackPressElapsedRealtime <= 2_000L) {
+        if (now - lastRootBackPressElapsedRealtime <= 2_000L) {
             activity?.let { currentActivity ->
                 PlaybackService.requestShutdownForAppExit(currentActivity)
                 currentActivity.finishAndRemoveTask()
             }
         } else {
-            lastLibraryBackPressElapsedRealtime = now
+            lastRootBackPressElapsedRealtime = now
             messageManager.showInfo(appString(R.string.ui_press_return_again_to_exit_the_app))
         }
     }
@@ -2484,6 +2487,7 @@ fun MainContainer(
                                                 viewModel = settingsViewModel,
                                                 libraryViewModel = libraryViewModel,
                                                 scrollToTopSignal = settingsScrollToTopSignal,
+                                                bottomNavItems = bottomNavItems,
                                                 onHorizontalControlInteractionChanged = { active ->
                                                     primaryPagerScrollLocked = active
                                                 },
@@ -2541,7 +2545,11 @@ fun MainContainer(
 
                 NavHost(
                                 navController = navController,
-                                startDestination = initialDestination,
+                                startDestination = if (initialDestination == "playlist_system/favorites") {
+                                    "playlist_system/{type}"
+                                } else {
+                                    initialDestination
+                                },
                                 enterTransition = {
                                     if (isAlbumDetailStackTransition(
                                             initialRoute = initialState.destination.route,
@@ -3060,7 +3068,13 @@ fun MainContainer(
                         )
                     }
                 }
-                composable("playlist_system/{type}") { backStackEntry ->
+                composable(
+                    route = "playlist_system/{type}",
+                    arguments = listOf(navArgument("type") {
+                        type = NavType.StringType
+                        defaultValue = "favorites"
+                    }),
+                ) { backStackEntry ->
                     val type = backStackEntry.arguments?.getString("type").orEmpty()
                     if (type == "favorites") {
                         Box(modifier = Modifier.fillMaxSize())

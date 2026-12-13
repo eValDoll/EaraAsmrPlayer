@@ -1126,6 +1126,9 @@
     <string name="ui_blocked_keywords" formatted="false">"屏蔽词"</string>
     <string name="ui_filter_keywords_you_don_t_want_to_see" formatted="false">"过滤搜索结果中不想看到的关键词"</string>
     <string name="ui_appearance" formatted="false">"外观"</string>
+    <string name="ui_bottom_navigation_order">底部导航栏排序</string>
+    <string name="ui_move_up">上移</string>
+    <string name="ui_move_down">下移</string>
     <string name="ui_adjust_theme_theme_color_and_playback_page_background" formatted="false">"调整主题、主题色与播放页背景"</string>
     <string name="ui_playback" formatted="false">"播放设置"</string>
     <string name="ui_manage_audio_output_and_fades" formatted="false">"管理音频输出与淡入淡出"</string>

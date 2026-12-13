@@ -29,6 +29,8 @@ object SettingsKeys {
     val EQ_ENABLED = booleanPreferencesKey("eq_enabled")
     fun eqBandLevel(index: Int) = intPreferencesKey("eq_band_$index")
 
+    internal val BOTTOM_NAVIGATION_ORDER = stringPreferencesKey("bottom_navigation_order")
+
     val LIBRARY_VIEW_MODE = intPreferencesKey("library_view_mode")
     val SEARCH_VIEW_MODE = intPreferencesKey("search_view_mode")
     val HOT_LISTENING_VIEW_MODE = intPreferencesKey("hot_listening_view_mode")
