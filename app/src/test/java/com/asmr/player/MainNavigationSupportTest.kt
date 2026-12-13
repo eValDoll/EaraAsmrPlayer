@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import com.asmr.player.data.local.db.entities.PlaylistItemEntity
+import com.asmr.player.ui.nav.Routes
 import com.asmr.player.ui.nav.bottomChromeNavItems
 import com.asmr.player.ui.nav.isPrimaryRoute
 import com.asmr.player.ui.nav.resolvePrimaryRoute
@@ -16,6 +17,15 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class MainNavigationSupportTest : com.asmr.player.LocalizedRobolectricTest() {
+
+    @Test
+    fun resolvePrimaryStartRoute_usesTheFirstAvailableNavigationItem() {
+        val items = bottomChromeNavItems()
+        assertEquals(Routes.Library, resolvePrimaryStartRoute("", items, emptyList()))
+        assertEquals("groups", resolvePrimaryStartRoute("", items, listOf("unknown", "groups", Routes.Library)))
+        assertEquals("playlist_system/favorites", resolvePrimaryStartRoute("", items, listOf("playlist_system/favorites")))
+        assertEquals(Routes.Search, resolvePrimaryStartRoute(Routes.Search, items, listOf("groups")))
+    }
 
     @Test
     fun resolveMainRequestedOrientation_fullscreenPlayerUsesLandscape() {

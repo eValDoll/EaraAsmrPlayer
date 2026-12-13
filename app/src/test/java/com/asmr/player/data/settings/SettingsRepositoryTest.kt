@@ -31,6 +31,19 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun bottomNavigationOrder_defaultsForExistingPreferencesAndPersistsWithoutChangingThem() = runBlocking {
+        dataStore.edit { it[SettingsKeys.DOWNLOAD_CONCURRENCY] = 4 }
+        assertEquals(emptyList<String>(), repository.bottomNavigationOrder.first())
+
+        val customOrder = listOf("groups", "playlist_system/favorites", "library")
+        repository.setBottomNavigationOrder(customOrder)
+
+        val recreated = SettingsRepository(dataStore, proxyPasswordStorage)
+        assertEquals(customOrder, recreated.bottomNavigationOrder.first())
+        assertEquals(4, recreated.downloadConcurrency.first())
+    }
+
+    @Test
     fun loadPlaybackRuntimeSettings_returnsDefaultsWhenUnset() = runBlocking {
         assertEquals(PlaybackRuntimeSettings(), repository.loadPlaybackRuntimeSettings())
     }

@@ -9,6 +9,7 @@ import com.asmr.player.playback.AppVolume
 import com.asmr.player.hotlistening.HotListeningSortMode
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -83,6 +84,11 @@ class SettingsRepository private constructor(
     }
 
     internal val downloadConcurrency = context.settingsDataStore.downloadConcurrency
+
+    internal val bottomNavigationOrder: Flow<List<String>> = context.settingsDataStore.data
+        .map { it[SettingsKeys.BOTTOM_NAVIGATION_ORDER] }
+        .distinctUntilChanged()
+        .map { order -> order?.split(',').orEmpty() }
 
     val libraryViewMode: Flow<Int> = context.settingsDataStore.data.map { prefs ->
         prefs[SettingsKeys.LIBRARY_VIEW_MODE] ?: 0
@@ -518,6 +524,10 @@ class SettingsRepository private constructor(
 
     internal suspend fun setDownloadConcurrency(limit: Int) {
         context.settingsDataStore.edit { it[SettingsKeys.DOWNLOAD_CONCURRENCY] = limit.coerceIn(DOWNLOAD_CONCURRENCY_RANGE) }
+    }
+
+    internal suspend fun setBottomNavigationOrder(routes: List<String>) {
+        context.settingsDataStore.edit { it[SettingsKeys.BOTTOM_NAVIGATION_ORDER] = routes.joinToString(",") }
     }
 
     suspend fun setAppCacheMaxSizeMb(sizeMb: Int) {

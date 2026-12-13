@@ -4,6 +4,8 @@ import com.asmr.player.i18n.appString
 import com.asmr.player.R
 import com.asmr.player.nas.LibraryWorkspace
 import com.asmr.player.ui.common.LocalTabletLayout
+import com.asmr.player.ui.nav.BottomChromeNavItem
+import com.asmr.player.ui.nav.bottomChromeNavItems
 import com.asmr.player.ui.common.LocalMainHeaderPadding
 import com.asmr.player.ui.common.DeferredPageItem
 import android.content.Intent
@@ -182,6 +184,7 @@ fun SettingsScreen(
     scrollToTopSignal: Long = 0L,
     onHorizontalControlInteractionChanged: (Boolean) -> Unit = {},
     onDetailPageChanged: (Boolean) -> Unit = {},
+    bottomNavItems: List<BottomChromeNavItem> = remember { bottomChromeNavItems() },
 ) {
     val tabletLayout = LocalTabletLayout.current
     val twoPane = tabletLayout.twoPane
@@ -279,6 +282,7 @@ fun SettingsScreen(
     var activeTipKey by remember { mutableStateOf<String?>(null) }
     var searchBlockedKeywordInput by rememberSaveable { mutableStateOf("") }
     var showClearAppCacheConfirmation by remember { mutableStateOf(false) }
+    var showBottomNavigationOrder by rememberSaveable { mutableStateOf(false) }
     var pendingDeleteSubtitleModelId by remember { mutableStateOf<String?>(null) }
     val subtitleModelSourceIds = remember {
         mutableStateMapOf<String, String>().apply {
@@ -338,6 +342,17 @@ fun SettingsScreen(
     BackHandler(enabled = isActive && !twoPane && selectedSection != null) {
         selectedSection = null
     }
+    if (isActive && appearanceDataActive && showBottomNavigationOrder) {
+        BottomNavigationOrderDialog(
+            items = bottomNavItems,
+            onDismiss = { showBottomNavigationOrder = false },
+            onSave = { routes ->
+                viewModel.setBottomNavigationOrder(routes)
+                showBottomNavigationOrder = false
+            },
+        )
+    }
+
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = Color.Transparent,
@@ -350,6 +365,7 @@ fun SettingsScreen(
                 retainedSection = null
             }
             deepSeekApiKeyInput = ""
+            showBottomNavigationOrder = false
             rootListState.stopScroll(MutatePriority.PreventUserInput)
             detailListState.stopScroll(MutatePriority.PreventUserInput)
         }
@@ -694,6 +710,29 @@ fun SettingsScreen(
                 if (currentSection == SettingsSection.Appearance) {
                     item(key = "group:appearance") {
                         SettingsDetailCard {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(role = androidx.compose.ui.semantics.Role.Button) {
+                                        showBottomNavigationOrder = true
+                                    }
+                                    .heightIn(min = 48.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = appString(R.string.ui_bottom_navigation_order),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colorScheme.textPrimary,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Icon(
+                                    imageVector = Icons.Rounded.ChevronRight,
+                                    contentDescription = null,
+                                    tint = colorScheme.textSecondary,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
                             Text(androidx.compose.ui.res.stringResource(R.string.ui_theme_mode), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                 ThemeModeChip(

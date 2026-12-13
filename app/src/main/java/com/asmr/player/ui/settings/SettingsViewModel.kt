@@ -167,6 +167,12 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    internal val bottomNavigationOrder = settingsRepository.bottomNavigationOrder
+
+    internal fun setBottomNavigationOrder(routes: List<String>) {
+        viewModelScope.launch { settingsRepository.setBottomNavigationOrder(routes) }
+    }
+
     internal fun switchLibrary(location: WebDavLocation?, password: String) {
         viewModelScope.launch {
             val lease = LocalFileOperationCoordinator.shared.tryAcquire(LocalFileOperation.CHANGE_DIRECTORY)

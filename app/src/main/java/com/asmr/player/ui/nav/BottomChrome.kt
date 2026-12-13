@@ -226,6 +226,15 @@ fun bottomChromeNavItems(): List<BottomChromeNavItem> = listOf(
     BottomChromeNavItem(Icons.Rounded.Settings, appString(R.string.ui_settings), "settings")
 )
 
+internal fun orderBottomChromeNavItems(
+    items: List<BottomChromeNavItem>,
+    order: List<String>,
+): List<BottomChromeNavItem> {
+    if (order.isEmpty()) return items
+    val remainingItems = items.associateByTo(linkedMapOf()) { it.route }
+    return order.mapNotNull(remainingItems::remove) + remainingItems.values
+}
+
 fun isPrimaryRoute(route: String?): Boolean {
     if (route.isNullOrBlank()) return false
     return route in setOf(

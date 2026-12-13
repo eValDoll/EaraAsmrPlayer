@@ -1126,6 +1126,9 @@
     <string name="ui_blocked_keywords" formatted="false">"Blocked keywords"</string>
     <string name="ui_filter_keywords_you_don_t_want_to_see" formatted="false">"Filter keywords you don’t want to see in search results"</string>
     <string name="ui_appearance" formatted="false">"Appearance"</string>
+    <string name="ui_bottom_navigation_order">Bottom navigation order</string>
+    <string name="ui_move_up">Move up</string>
+    <string name="ui_move_down">Move down</string>
     <string name="ui_adjust_theme_theme_color_and_playback_page_background" formatted="false">"Adjust theme, theme color and playback page background"</string>
     <string name="ui_playback" formatted="false">"Playback"</string>
     <string name="ui_manage_audio_output_and_fades" formatted="false">"Manage audio output and fades"</string>
