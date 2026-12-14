@@ -121,8 +121,12 @@ class PrimaryNavigationPerformanceBenchmark {
 
     @Test
     fun cloudHistoryRoundTrip() {
-        val history = By.pkg(PackageName).text(Pattern.compile("收听记录|Listening history")).clickable(true).selected(false)
-        val back = By.pkg(PackageName).desc(Pattern.compile("返回播放列表|Back to playlists")).clickable(true)
+        val history = By.pkg(PackageName).clickable(true)
+            .hasDescendant(By.text(Pattern.compile("收听记录|Listening history")))
+        val back = By.pkg(PackageName).clickable(true)
+            .hasDescendant(By.desc(Pattern.compile("返回播放列表|Back to playlists")))
+        // The history label remains visible on both pages. Only the root exposes Create.
+        val create = By.pkg(PackageName).desc(Pattern.compile("新建云端播放列表|Create cloud playlist"))
         benchmarkRule.measureRepeated(
             packageName = PackageName,
             metrics = frameMetrics(),
@@ -134,7 +138,7 @@ class PrimaryNavigationPerformanceBenchmark {
                 startMainActivity(startRoute = "groups", clearData = false)
                 org.junit.Assume.assumeTrue(
                     "Requires an authenticated ASMR.one account with cloud groups selected",
-                    device.wait(Until.hasObject(history), 5_000),
+                    device.wait(Until.hasObject(create), 5_000),
                 )
             },
         ) {
@@ -145,7 +149,8 @@ class PrimaryNavigationPerformanceBenchmark {
             check(returnButton.visibleBounds == bounds)
             SystemClock.sleep(PrimaryTransitionSettleMs)
             returnButton.click()
-            check(device.wait(Until.findObject(history), 5_000)?.visibleBounds == bounds)
+            check(device.wait(Until.hasObject(create), 5_000))
+            check(device.findObject(history)?.visibleBounds == bounds)
             SystemClock.sleep(PrimaryTransitionSettleMs)
         }
     }
