@@ -120,6 +120,37 @@ class PrimaryNavigationPerformanceBenchmark {
     }
 
     @Test
+    fun cloudHistoryRoundTrip() {
+        val history = By.pkg(PackageName).text(Pattern.compile("收听记录|Listening history")).clickable(true).selected(false)
+        val back = By.pkg(PackageName).desc(Pattern.compile("返回播放列表|Back to playlists")).clickable(true)
+        benchmarkRule.measureRepeated(
+            packageName = PackageName,
+            metrics = frameMetrics(),
+            compilationMode = CompilationMode.Ignore(),
+            startupMode = null,
+            iterations = Iterations,
+            setupBlock = {
+                killProcess()
+                startMainActivity(startRoute = "groups", clearData = false)
+                org.junit.Assume.assumeTrue(
+                    "Requires an authenticated ASMR.one account with cloud groups selected",
+                    device.wait(Until.hasObject(history), 5_000),
+                )
+            },
+        ) {
+            val entry = checkNotNull(device.findObject(history))
+            val bounds = entry.visibleBounds
+            entry.click()
+            val returnButton = checkNotNull(device.wait(Until.findObject(back), 5_000))
+            check(returnButton.visibleBounds == bounds)
+            SystemClock.sleep(PrimaryTransitionSettleMs)
+            returnButton.click()
+            check(device.wait(Until.findObject(history), 5_000)?.visibleBounds == bounds)
+            SystemClock.sleep(PrimaryTransitionSettleMs)
+        }
+    }
+
+    @Test
     fun coldStartupAndIdlePreload() = measureColdStartupAndIdlePreload(StartupIdleWindowMs)
 
     @Test

@@ -10,7 +10,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -74,9 +73,11 @@ fun AsmrOneCloudScreen(
     var membershipWork by remember { mutableStateOf<AsmrCloudWork?>(null) }
     var progressWork by remember { mutableStateOf<AsmrCloudWork?>(null) }
     val reviews = selectedId?.startsWith(AsmrOneAccountRepository.REVIEW_PREFIX) == true
-    val selected = playlists.firstOrNull { it.id == selectedId }
+    val playlistOpen = selectedId != null && !reviews
+    val selected = if (playlistOpen) playlists.firstOrNull { it.id == selectedId } else null
     val state = key(selectedId) { rememberLazyListState() }
-    BackHandler(enabled = isActive && selectedId != null) { viewModel.select(null) }
+    val backToPlaylists = { viewModel.select(null) }
+    BackHandler(enabled = isActive && selectedId != null, onBack = backToPlaylists)
     LaunchedEffect(isActive, account.name, account.expired, selectedId) {
         if (isActive && account.authenticated) {
             if (selectedId == null) viewModel.refresh() else viewModel.load(selectedId!!)
@@ -89,42 +90,17 @@ fun AsmrOneCloudScreen(
         if (!account.authenticated) {
             Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.TopCenter) { CloudLoginButton(onOpenLogin) }
         } else {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (selectedId == null) {
-                    Row(
-                        Modifier.weight(1f).heightIn(min = 48.dp)
-                            .clickable { viewModel.select(AsmrOneAccountRepository.REVIEW_PREFIX + "all") }
-                            .padding(horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(Icons.Rounded.History, null, tint = colors.primary, modifier = Modifier.size(20.dp))
-                        Text(appString(R.string.cloud_listening_history), style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold, color = colors.textPrimary, maxLines = 1,
-                            overflow = TextOverflow.Ellipsis)
-                    }
-                } else {
-                    IconButton(onClick = { viewModel.select(null) }) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, appString(R.string.cloud_back), tint = colors.textPrimary)
-                    }
-                    Text(if (reviews) appString(R.string.cloud_listening_history) else selected?.let(::cloudPlaylistName).orEmpty(),
-                        Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
-                        color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                if (busy) CircularProgressIndicator(Modifier.padding(12.dp).size(20.dp), color = colors.primary, strokeWidth = 2.dp)
-                else IconButton(onClick = viewModel::refresh) {
-                    Icon(if (operations.any { it.account == account.name && it.blocked }) Icons.Rounded.SyncProblem else Icons.Rounded.Sync,
-                        appString(R.string.cloud_sync), tint = colors.primary)
-                }
-                if (selectedId == null) {
-                    IconButton(onClick = { subscribing = true }, enabled = !busy) {
-                        Icon(Icons.Rounded.Link, appString(R.string.cloud_subscribe), tint = colors.textSecondary)
-                    }
-                    IconButton(onClick = { creating = true }, enabled = !busy) {
-                        Icon(Icons.Rounded.Add, appString(R.string.cloud_create), tint = colors.primary)
-                    }
-                }
-            }
+            CloudGroupActions(
+                historySelected = reviews,
+                playlistTitle = if (playlistOpen) selected?.let(::cloudPlaylistName).orEmpty() else null,
+                busy = busy,
+                syncBlocked = !busy && operations.any { it.account == account.name && it.blocked },
+                onOpenHistory = { viewModel.select(AsmrOneAccountRepository.REVIEW_PREFIX + "all") },
+                onBack = backToPlaylists,
+                onSubscribe = { subscribing = true },
+                onCreate = { creating = true },
+                onSync = viewModel::refresh,
+            )
             if (reviews) {
                 val values = listOf("all") + AsmrOneAccountRepository.LISTENING_PROGRESS
                 val labels = listOf(appString(R.string.cloud_all)) + progressLabels()
