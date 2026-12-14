@@ -1,5 +1,6 @@
 package com.asmr.player.ui.asmrone
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,8 +17,9 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
@@ -47,62 +49,98 @@ class CloudGroupActionsTest {
     private var playlist by mutableStateOf<String?>(null)
     private var busy by mutableStateOf(false)
     private val actions = mutableListOf<String>()
+    private var progress by mutableStateOf("all")
 
     private fun showActions(mode: ThemeMode, fontScale: Float = 1f) {
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
                 AsmrPlayerTheme(mode = mode) {
-                    CloudGroupActions(
-                        historySelected = history,
-                        playlistTitle = playlist,
-                        busy = busy,
-                        syncBlocked = false,
-                        onOpenHistory = { history = true },
-                        onBack = {
-                            history = false
-                            playlist = null
-                        },
-                        onSubscribe = { actions += "收藏" },
-                        onCreate = { actions += "新建" },
-                        onSync = { actions += "同步" },
-                    )
+                    Column {
+                        CloudGroupActions(
+                            historySelected = history,
+                            playlistTitle = playlist,
+                            busy = busy,
+                            syncBlocked = false,
+                            onOpenHistory = {
+                                history = true
+                                progress = "all"
+                            },
+                            onShowPlaylists = {
+                                history = false
+                                playlist = null
+                            },
+                            onSubscribe = { actions += "收藏" },
+                            onCreate = { actions += "新建" },
+                            onSync = { actions += "同步" },
+                        )
+                        if (history) CloudHistoryFilter(progress) { progress = it }
+                    }
                 }
             }
         }
     }
 
     @Test
-    fun historyAndBackKeepButtonAndTextInPlaceThroughoutTransition() {
+    fun bothTabsAndSyncStayInPlaceWhileSelectionChanges() {
         showActions(ThemeMode.Light)
-        val button = compose.onNodeWithText("收听记录")
-        val label = compose.onNodeWithText("收听记录", useUnmergedTree = true)
-        val icon = compose.onNodeWithTag("cloud_navigation_icon", useUnmergedTree = true)
-        val sync = compose.onNodeWithContentDescription("同步")
-        val buttonBounds = button.assertIsNotSelected().assertHasClickAction()
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
-            .getUnclippedBoundsInRoot()
-        val textBounds = label.getUnclippedBoundsInRoot()
-        val iconBounds = icon.getUnclippedBoundsInRoot()
-        val syncBounds = sync.getUnclippedBoundsInRoot()
+        val playlists = compose.onNodeWithText("播放列表")
+        val listening = compose.onNodeWithText("收听记录")
+        val tab = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+        playlists.assert(tab).assertIsSelected().assertHasClickAction()
+        listening.assert(tab).assertIsNotSelected().assertHasClickAction()
+        val anchors = listOf(
+            playlists,
+            listening,
+            compose.onNodeWithText("播放列表", useUnmergedTree = true),
+            compose.onNodeWithText("收听记录", useUnmergedTree = true),
+            compose.onNodeWithContentDescription("同步"),
+        )
+        val bounds = anchors.map { it.getUnclippedBoundsInRoot() }
+        assertTrue(bounds[0].right <= bounds[1].left)
         compose.mainClock.autoAdvance = false
         fun checkTransition() {
             repeat(12) {
                 compose.mainClock.advanceTimeByFrame()
-                assertEquals(buttonBounds, button.getUnclippedBoundsInRoot())
-                assertEquals(textBounds, label.getUnclippedBoundsInRoot())
-                assertEquals(iconBounds, icon.getUnclippedBoundsInRoot())
-                assertEquals(syncBounds, sync.getUnclippedBoundsInRoot())
+                assertEquals(bounds, anchors.map { it.getUnclippedBoundsInRoot() })
             }
         }
 
-        button.performClick()
+        listening.performClick()
         checkTransition()
-        button.assertIsSelected()
+        listening.assertIsSelected()
+        playlists.assertIsNotSelected()
+        compose.onNodeWithContentDescription("返回播放列表").assertDoesNotExist()
         compose.onNodeWithContentDescription("新建云端播放列表").assertDoesNotExist()
         compose.onNodeWithContentDescription("收藏播放列表").assertDoesNotExist()
-        compose.onNodeWithContentDescription("返回播放列表").performClick()
+        playlists.performClick()
         checkTransition()
-        button.assertIsNotSelected()
+        playlists.assertIsSelected()
+        listening.assertIsNotSelected()
+        compose.onNodeWithText("收听状态").assertDoesNotExist()
+        compose.onNodeWithContentDescription("新建云端播放列表").assertIsEnabled()
+    }
+
+    @Test
+    fun historyFilterReflectsSelectionAndRetappingHistoryPreservesIt() {
+        showActions(ThemeMode.Dark)
+        val historyTab = compose.onNodeWithText("收听记录")
+        val filter = compose.onNodeWithText("收听状态")
+        historyTab.performClick()
+        val anchor = filter.assertHasClickAction().getUnclippedBoundsInRoot()
+        assertEquals(16.dp, anchor.left)
+        filter.performClick()
+        filter.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "已展开"))
+        compose.onNode(hasText("全部") and isSelected()).assertExists()
+        compose.onNodeWithText("在听").assertIsNotSelected().performClick()
+        assertEquals("listening", progress)
+        filter.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "已折叠"))
+        historyTab.performClick()
+        compose.onNodeWithText("在听").assertExists()
+        filter.performClick()
+        compose.onNode(hasText("在听") and isSelected()).assertExists()
+        compose.onNodeWithText("全部").performClick()
+        assertEquals("all", progress)
+        assertEquals(anchor, filter.getUnclippedBoundsInRoot())
     }
 
     @Test
@@ -141,7 +179,7 @@ class CloudGroupActionsTest {
         assertEquals(syncBounds, sync.assertIsNotEnabled().getUnclippedBoundsInRoot())
         assertEquals(initial, historyButton.assertIsEnabled().getUnclippedBoundsInRoot())
         historyButton.performClick()
-        compose.onNodeWithContentDescription("返回播放列表").assertIsEnabled().performClick()
+        compose.onNodeWithText("播放列表").assertIsEnabled().performClick()
         compose.runOnIdle { busy = false }
         subscribe.assertIsEnabled().performClick()
         create.assertIsEnabled().performClick()
@@ -155,6 +193,8 @@ class CloudGroupActionsTest {
         showActions(ThemeMode.SoftDark)
         val back = compose.onNodeWithContentDescription("返回播放列表")
         val start = back.assertIsEnabled().getUnclippedBoundsInRoot().left
+        compose.onNodeWithText("播放列表").assertDoesNotExist()
+        compose.onNodeWithText("收听记录").assertDoesNotExist()
         val syncBounds = compose.onNodeWithContentDescription("同步").getUnclippedBoundsInRoot()
         compose.runOnIdle { playlist = "很长的播放列表标题".repeat(5) }
         val bounds = back.getUnclippedBoundsInRoot()

@@ -96,17 +96,16 @@ fun AsmrOneCloudScreen(
                 busy = busy,
                 syncBlocked = !busy && operations.any { it.account == account.name && it.blocked },
                 onOpenHistory = { viewModel.select(AsmrOneAccountRepository.REVIEW_PREFIX + "all") },
-                onBack = backToPlaylists,
+                onShowPlaylists = backToPlaylists,
                 onSubscribe = { subscribing = true },
                 onCreate = { creating = true },
                 onSync = viewModel::refresh,
             )
             if (reviews) {
-                val values = listOf("all") + AsmrOneAccountRepository.LISTENING_PROGRESS
-                val labels = listOf(appString(R.string.cloud_all)) + progressLabels()
-                CloudSelector(labels[values.indexOf(selectedId!!.removePrefix(AsmrOneAccountRepository.REVIEW_PREFIX)).coerceAtLeast(0)],
-                    labels, { viewModel.select(AsmrOneAccountRepository.REVIEW_PREFIX + values[it]) },
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
+                CloudHistoryFilter(
+                    progress = selectedId!!.removePrefix(AsmrOneAccountRepository.REVIEW_PREFIX),
+                    onSelect = { viewModel.select(AsmrOneAccountRepository.REVIEW_PREFIX + it) },
+                )
             }
             LazyColumn(state = state, modifier = Modifier.fillMaxSize(), flingBehavior = rememberCalmScrollableFlingBehavior(),
                 contentPadding = PaddingValues(bottom = LocalBottomOverlayPadding.current + 88.dp)) {

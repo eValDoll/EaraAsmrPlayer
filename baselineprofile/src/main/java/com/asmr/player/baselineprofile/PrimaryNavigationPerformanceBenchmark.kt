@@ -121,11 +121,11 @@ class PrimaryNavigationPerformanceBenchmark {
 
     @Test
     fun cloudHistoryRoundTrip() {
-        val history = By.pkg(PackageName).clickable(true)
-            .hasDescendant(By.text(Pattern.compile("收听记录|Listening history")))
-        val back = By.pkg(PackageName).clickable(true)
-            .hasDescendant(By.desc(Pattern.compile("返回播放列表|Back to playlists")))
-        // The history label remains visible on both pages. Only the root exposes Create.
+        val playlists = By.pkg(PackageName).text(Pattern.compile("播放列表|Playlists"))
+        val history = By.pkg(PackageName).text(Pattern.compile("收听记录|History"))
+        // Both tabs stay visible. Wait for controls specific to each view.
+        val filter = By.pkg(PackageName).text(Pattern.compile("收听状态|Listening status"))
+        val listening = By.pkg(PackageName).text(Pattern.compile("在听|Listening"))
         val create = By.pkg(PackageName).desc(Pattern.compile("新建云端播放列表|Create cloud playlist"))
         benchmarkRule.measureRepeated(
             packageName = PackageName,
@@ -142,15 +142,23 @@ class PrimaryNavigationPerformanceBenchmark {
                 )
             },
         ) {
-            val entry = checkNotNull(device.findObject(history))
-            val bounds = entry.visibleBounds
-            entry.click()
-            val returnButton = checkNotNull(device.wait(Until.findObject(back), 5_000))
-            check(returnButton.visibleBounds == bounds)
+            val playlistsBounds = checkNotNull(device.findObject(playlists)).visibleBounds
+            val historyBounds = checkNotNull(device.findObject(history)).visibleBounds
+            fun checkTabs() {
+                check(device.findObject(playlists)?.visibleBounds == playlistsBounds)
+                check(device.findObject(history)?.visibleBounds == historyBounds)
+            }
+            checkNotNull(device.findObject(history)).click()
+            check(device.wait(Until.hasObject(filter), 5_000))
+            checkTabs()
             SystemClock.sleep(PrimaryTransitionSettleMs)
-            returnButton.click()
+            checkNotNull(device.findObject(filter)).click()
+            checkNotNull(device.wait(Until.findObject(listening), 5_000)).click()
+            SystemClock.sleep(PrimaryTransitionSettleMs)
+            checkTabs()
+            checkNotNull(device.findObject(playlists)).click()
             check(device.wait(Until.hasObject(create), 5_000))
-            check(device.findObject(history)?.visibleBounds == bounds)
+            checkTabs()
             SystemClock.sleep(PrimaryTransitionSettleMs)
         }
     }
