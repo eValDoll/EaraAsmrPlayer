@@ -11,7 +11,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.PlaylistRemove
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -25,6 +29,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.asmr.player.R
 import com.asmr.player.data.remote.api.AsmrCloudPlaylist
 import com.asmr.player.data.remote.api.AsmrCloudWork
+import com.asmr.player.data.repository.AsmrCloudWorkRow
 import com.asmr.player.data.repository.AsmrOneAccountRepository
 import com.asmr.player.domain.model.Album
 import com.asmr.player.i18n.appString
@@ -70,6 +75,7 @@ fun AsmrOneCloudScreen(
     var subscribing by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<AsmrCloudPlaylist?>(null) }
     var deleting by remember { mutableStateOf<AsmrCloudPlaylist?>(null) }
+    var pendingRemoval by remember(account.name, selectedId) { mutableStateOf<AsmrCloudWorkRow?>(null) }
     var membershipWork by remember { mutableStateOf<AsmrCloudWork?>(null) }
     var progressWork by remember { mutableStateOf<AsmrCloudWork?>(null) }
     val reviews = selectedId?.startsWith(AsmrOneAccountRepository.REVIEW_PREFIX) == true
@@ -145,9 +151,9 @@ fun AsmrOneCloudScreen(
                                     Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, appString(R.string.cloud_add_to_playlist), tint = colors.primary)
                                 }
                                 if (reviews) IconButton(onClick = { progressWork = row.work }, enabled = !busy) {
-                                    Icon(Icons.Rounded.History, appString(R.string.cloud_listening_status), tint = colors.textSecondary)
-                                } else if (selected?.user_name == account.name) IconButton(onClick = { viewModel.setMembership(selected, row.work, false) }) {
-                                    Icon(Icons.Rounded.Remove, appString(R.string.cloud_remove_work), tint = colors.textSecondary)
+                                    Icon(Icons.Rounded.Flag, appString(R.string.cloud_listening_status), tint = colors.textSecondary)
+                                } else if (selected?.user_name == account.name) IconButton(onClick = { pendingRemoval = row }) {
+                                    Icon(Icons.Rounded.PlaylistRemove, appString(R.string.cloud_remove_work), tint = colors.textSecondary)
                                 }
                             }
                         }
@@ -179,6 +185,28 @@ fun AsmrOneCloudScreen(
         FlatActionDialog(message = appString(R.string.cloud_delete_confirm, cloudPlaylistName(playlist)), onDismissRequest = { deleting = null },
             actions = listOf(FlatDialogAction(appString(R.string.ui_cancel), { deleting = null }),
                 FlatDialogAction(appString(R.string.ui_delete), { deleting = null; viewModel.delete(playlist) }, FlatDialogActionTone.Danger)))
+    }
+    val workToRemove = pendingRemoval
+    if (selected != null && workToRemove != null) {
+        FlatActionDialog(
+            message = appString(
+                R.string.ui_are_you_sure_you_want_to_remove_from,
+                cloudPlaylistName(selected),
+                workToRemove.album.title.ifBlank { appString(R.string.ui_unnamed) },
+            ),
+            onDismissRequest = { pendingRemoval = null },
+            actions = listOf(
+                FlatDialogAction(appString(R.string.ui_cancel), onClick = { pendingRemoval = null }),
+                FlatDialogAction(
+                    text = appString(R.string.ui_remove),
+                    tone = FlatDialogActionTone.Danger,
+                    onClick = {
+                        pendingRemoval = null
+                        viewModel.setMembership(selected, workToRemove.work, false)
+                    },
+                ),
+            ),
+        )
     }
     if (subscribing) {
         var link by remember { mutableStateOf("") }

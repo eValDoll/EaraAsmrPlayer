@@ -21,8 +21,8 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.SyncProblem
@@ -85,7 +85,7 @@ internal fun CloudGroupActions(
                         onClick = onShowPlaylists,
                     )
                     CloudViewTab(
-                        icon = Icons.Rounded.History,
+                        icon = Icons.Rounded.Flag,
                         label = appString(R.string.cloud_listening_history),
                         selected = historySelected,
                         onClick = onOpenHistory,
@@ -95,7 +95,7 @@ internal fun CloudGroupActions(
                 Row(Modifier.width(ActionSize * 2)) {
                     if (!historySelected) {
                         CloudActionIcon(Icons.Rounded.Link, appString(R.string.cloud_subscribe), !busy, onSubscribe)
-                        CloudActionIcon(Icons.Rounded.Add, appString(R.string.cloud_create), !busy, onCreate)
+                        CloudActionIcon(Icons.Rounded.CreateNewFolder, appString(R.string.cloud_create), !busy, onCreate)
                     }
                 }
             } else {
