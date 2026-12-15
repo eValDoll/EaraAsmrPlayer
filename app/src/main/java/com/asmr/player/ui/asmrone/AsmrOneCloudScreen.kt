@@ -10,9 +10,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.PlaylistRemove
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,6 +29,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.asmr.player.R
 import com.asmr.player.data.remote.api.AsmrCloudPlaylist
 import com.asmr.player.data.remote.api.AsmrCloudWork
+import com.asmr.player.data.repository.AsmrCloudWorkRow
 import com.asmr.player.data.repository.AsmrOneAccountRepository
 import com.asmr.player.domain.model.Album
 import com.asmr.player.i18n.appString
@@ -71,12 +75,15 @@ fun AsmrOneCloudScreen(
     var subscribing by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<AsmrCloudPlaylist?>(null) }
     var deleting by remember { mutableStateOf<AsmrCloudPlaylist?>(null) }
+    var pendingRemoval by remember(account.name, selectedId) { mutableStateOf<AsmrCloudWorkRow?>(null) }
     var membershipWork by remember { mutableStateOf<AsmrCloudWork?>(null) }
     var progressWork by remember { mutableStateOf<AsmrCloudWork?>(null) }
     val reviews = selectedId?.startsWith(AsmrOneAccountRepository.REVIEW_PREFIX) == true
-    val selected = playlists.firstOrNull { it.id == selectedId }
+    val playlistOpen = selectedId != null && !reviews
+    val selected = if (playlistOpen) playlists.firstOrNull { it.id == selectedId } else null
     val state = key(selectedId) { rememberLazyListState() }
-    BackHandler(enabled = isActive && selectedId != null) { viewModel.select(null) }
+    val backToPlaylists = { viewModel.select(null) }
+    BackHandler(enabled = isActive && selectedId != null, onBack = backToPlaylists)
     LaunchedEffect(isActive, account.name, account.expired, selectedId) {
         if (isActive && account.authenticated) {
             if (selectedId == null) viewModel.refresh() else viewModel.load(selectedId!!)
@@ -89,48 +96,22 @@ fun AsmrOneCloudScreen(
         if (!account.authenticated) {
             Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.TopCenter) { CloudLoginButton(onOpenLogin) }
         } else {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (selectedId == null) {
-                    Row(
-                        Modifier.weight(1f).heightIn(min = 48.dp)
-                            .clickable { viewModel.select(AsmrOneAccountRepository.REVIEW_PREFIX + "all") }
-                            .padding(horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(Icons.Rounded.History, null, tint = colors.primary, modifier = Modifier.size(20.dp))
-                        Text(appString(R.string.cloud_listening_history), style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold, color = colors.textPrimary, maxLines = 1,
-                            overflow = TextOverflow.Ellipsis)
-                    }
-                } else {
-                    IconButton(onClick = { viewModel.select(null) }) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, appString(R.string.cloud_back), tint = colors.textPrimary)
-                    }
-                    Text(if (reviews) appString(R.string.cloud_listening_history) else selected?.let(::cloudPlaylistName).orEmpty(),
-                        Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
-                        color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                if (busy) CircularProgressIndicator(Modifier.padding(12.dp).size(20.dp), color = colors.primary, strokeWidth = 2.dp)
-                else IconButton(onClick = viewModel::refresh) {
-                    Icon(if (operations.any { it.account == account.name && it.blocked }) Icons.Rounded.SyncProblem else Icons.Rounded.Sync,
-                        appString(R.string.cloud_sync), tint = colors.primary)
-                }
-                if (selectedId == null) {
-                    IconButton(onClick = { subscribing = true }, enabled = !busy) {
-                        Icon(Icons.Rounded.Link, appString(R.string.cloud_subscribe), tint = colors.textSecondary)
-                    }
-                    IconButton(onClick = { creating = true }, enabled = !busy) {
-                        Icon(Icons.Rounded.Add, appString(R.string.cloud_create), tint = colors.primary)
-                    }
-                }
-            }
+            CloudGroupActions(
+                historySelected = reviews,
+                playlistTitle = if (playlistOpen) selected?.let(::cloudPlaylistName).orEmpty() else null,
+                busy = busy,
+                syncBlocked = !busy && operations.any { it.account == account.name && it.blocked },
+                onOpenHistory = { viewModel.select(AsmrOneAccountRepository.REVIEW_PREFIX + "all") },
+                onShowPlaylists = backToPlaylists,
+                onSubscribe = { subscribing = true },
+                onCreate = { creating = true },
+                onSync = viewModel::refresh,
+            )
             if (reviews) {
-                val values = listOf("all") + AsmrOneAccountRepository.LISTENING_PROGRESS
-                val labels = listOf(appString(R.string.cloud_all)) + progressLabels()
-                CloudSelector(labels[values.indexOf(selectedId!!.removePrefix(AsmrOneAccountRepository.REVIEW_PREFIX)).coerceAtLeast(0)],
-                    labels, { viewModel.select(AsmrOneAccountRepository.REVIEW_PREFIX + values[it]) },
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
+                CloudHistoryFilter(
+                    progress = selectedId!!.removePrefix(AsmrOneAccountRepository.REVIEW_PREFIX),
+                    onSelect = { viewModel.select(AsmrOneAccountRepository.REVIEW_PREFIX + it) },
+                )
             }
             LazyColumn(state = state, modifier = Modifier.fillMaxSize(), flingBehavior = rememberCalmScrollableFlingBehavior(),
                 contentPadding = PaddingValues(bottom = LocalBottomOverlayPadding.current + 88.dp)) {
@@ -170,9 +151,9 @@ fun AsmrOneCloudScreen(
                                     Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, appString(R.string.cloud_add_to_playlist), tint = colors.primary)
                                 }
                                 if (reviews) IconButton(onClick = { progressWork = row.work }, enabled = !busy) {
-                                    Icon(Icons.Rounded.History, appString(R.string.cloud_listening_status), tint = colors.textSecondary)
-                                } else if (selected?.user_name == account.name) IconButton(onClick = { viewModel.setMembership(selected, row.work, false) }) {
-                                    Icon(Icons.Rounded.Remove, appString(R.string.cloud_remove_work), tint = colors.textSecondary)
+                                    Icon(Icons.Rounded.Flag, appString(R.string.cloud_listening_status), tint = colors.textSecondary)
+                                } else if (selected?.user_name == account.name) IconButton(onClick = { pendingRemoval = row }) {
+                                    Icon(Icons.Rounded.PlaylistRemove, appString(R.string.cloud_remove_work), tint = colors.textSecondary)
                                 }
                             }
                         }
@@ -204,6 +185,28 @@ fun AsmrOneCloudScreen(
         FlatActionDialog(message = appString(R.string.cloud_delete_confirm, cloudPlaylistName(playlist)), onDismissRequest = { deleting = null },
             actions = listOf(FlatDialogAction(appString(R.string.ui_cancel), { deleting = null }),
                 FlatDialogAction(appString(R.string.ui_delete), { deleting = null; viewModel.delete(playlist) }, FlatDialogActionTone.Danger)))
+    }
+    val workToRemove = pendingRemoval
+    if (selected != null && workToRemove != null) {
+        FlatActionDialog(
+            message = appString(
+                R.string.ui_are_you_sure_you_want_to_remove_from,
+                cloudPlaylistName(selected),
+                workToRemove.album.title.ifBlank { appString(R.string.ui_unnamed) },
+            ),
+            onDismissRequest = { pendingRemoval = null },
+            actions = listOf(
+                FlatDialogAction(appString(R.string.ui_cancel), onClick = { pendingRemoval = null }),
+                FlatDialogAction(
+                    text = appString(R.string.ui_remove),
+                    tone = FlatDialogActionTone.Danger,
+                    onClick = {
+                        pendingRemoval = null
+                        viewModel.setMembership(selected, workToRemove.work, false)
+                    },
+                ),
+            ),
+        )
     }
     if (subscribing) {
         var link by remember { mutableStateOf("") }

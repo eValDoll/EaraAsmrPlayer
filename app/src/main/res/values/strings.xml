@@ -1358,13 +1358,14 @@
     <string name="cloud_work_count">%1$d works</string>
     <string name="cloud_empty">No works</string>
     <string name="cloud_load_more">Load more</string>
+    <string name="cloud_playlists">Playlists</string>
     <string name="cloud_back">Back to playlists</string>
     <string name="cloud_all">All</string>
     <string name="cloud_private">Private</string>
     <string name="cloud_unlisted">Unlisted</string>
     <string name="cloud_public">Public</string>
     <string name="cloud_remove_work">Remove work</string>
-    <string name="cloud_listening_history">Listening history</string>
+    <string name="cloud_listening_history">History</string>
     <string name="cloud_listening_status">Listening status</string>
     <string name="cloud_progress_unmarked">Unmarked</string>
     <string name="cloud_work_not_found">Work not found on ASMR.one</string>
