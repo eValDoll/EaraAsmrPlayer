@@ -80,7 +80,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val ONLINE_MANUAL_LYRICS_MESSAGE: String get() = appString(R.string.ui_if_you_need_to_replace_lyrics_with_online)
 private const val LISTEN_TOGETHER_POLL_INTERVAL_MS = 60_000L
 private const val LISTEN_TOGETHER_MIN_POLL_INTERVAL_MS = 5_000L
 
@@ -348,16 +347,8 @@ class PlayerViewModel @Inject constructor(
         messageManager.showInfo(appString(R.string.ui_online_audio_does_not_currently_support_tag_management))
     }
 
-    fun showOnlineManualLyricsUnsupported() {
-        messageManager.showInfo(ONLINE_MANUAL_LYRICS_MESSAGE)
-    }
-
     fun bindManualLyrics(uri: String, onSuccess: () -> Unit = {}) {
         val item = playback.value.currentMediaItem ?: return
-        if (item.isOnlineMedia()) {
-            showOnlineManualLyricsUnsupported()
-            return
-        }
         val target = lyricsTargetContextFromMediaItem(item) ?: return
         val trimmed = uri.trim()
         if (trimmed.isBlank()) return
@@ -370,6 +361,34 @@ class PlayerViewModel @Inject constructor(
                 onSuccess()
             }.onFailure {
                 messageManager.showError(appString(R.string.ui_failed_to_add_lyrics))
+            }
+        }
+    }
+
+    fun adjustManualLyricsOffset(deltaMs: Long) {
+        val target = lyricsTargetContextFromMediaItem(playback.value.currentMediaItem) ?: return
+        viewModelScope.launch {
+            val existing = manualLyricsSourceRepository.findBestMatch(target) ?: return@launch
+            manualLyricsSourceRepository.updateOffset(target, existing.offsetMs + deltaMs)
+            playerConnection.requestLyricsReload()
+        }
+    }
+
+    fun resetManualLyricsOffset() {
+        val target = lyricsTargetContextFromMediaItem(playback.value.currentMediaItem) ?: return
+        viewModelScope.launch {
+            manualLyricsSourceRepository.updateOffset(target, 0L)
+            playerConnection.requestLyricsReload()
+        }
+    }
+
+    fun clearManualLyrics(onSuccess: () -> Unit = {}) {
+        val target = lyricsTargetContextFromMediaItem(playback.value.currentMediaItem) ?: return
+        viewModelScope.launch {
+            if (manualLyricsSourceRepository.clear(target)) {
+                playerConnection.requestLyricsReload()
+                messageManager.showInfo(appString(R.string.ui_manual_lyrics_removed))
+                onSuccess()
             }
         }
     }

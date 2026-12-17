@@ -130,7 +130,7 @@ class PlaylistPlaybackPersistenceTest {
                 assertEquals(listOf("first", "second"), items.map { it.mediaId })
                 assertEquals(listOf(0, 1), items.map { it.itemOrder })
                 assertEquals("ja\thttps://example.com/first.vtt\tvtt", items.first().remoteSubtitleSources)
-                assertEquals(38, database.openHelper.writableDatabase.version)
+                assertEquals(39, database.openHelper.writableDatabase.version)
                 val repository = PlaylistPlaybackRepository(database.playlistPlaybackDao())
                 assertNull(repository.observePlayback(playlistId).first())
                 repository.recordPlayback(playlistId, "first", 1_000L, 20_000L)
@@ -163,7 +163,7 @@ class PlaylistPlaybackPersistenceTest {
         try {
             block {
                 Room.databaseBuilder(context, AppDatabase::class.java, name)
-                    .addMigrations(AppDatabaseMigrations.MIGRATION_36_37, AppDatabaseMigrations.MIGRATION_37_38)
+                    .addMigrations(AppDatabaseMigrations.MIGRATION_36_37, AppDatabaseMigrations.MIGRATION_37_38, AppDatabaseMigrations.MIGRATION_38_39)
                     .allowMainThreadQueries()
                     .build()
             }

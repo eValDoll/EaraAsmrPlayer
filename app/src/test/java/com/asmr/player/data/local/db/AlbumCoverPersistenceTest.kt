@@ -126,7 +126,7 @@ class AlbumCoverPersistenceTest {
         val context = RuntimeEnvironment.getApplication()
         val name = File.createTempFile("album-migration-", ".db").absolutePath
         fun open() = Room.databaseBuilder(context, AppDatabase::class.java, name)
-            .addMigrations(AppDatabaseMigrations.MIGRATION_35_36, AppDatabaseMigrations.MIGRATION_36_37, AppDatabaseMigrations.MIGRATION_37_38)
+            .addMigrations(AppDatabaseMigrations.MIGRATION_35_36, AppDatabaseMigrations.MIGRATION_36_37, AppDatabaseMigrations.MIGRATION_37_38, AppDatabaseMigrations.MIGRATION_38_39)
             .allowMainThreadQueries().build()
         try {
             val original = AlbumEntity(

@@ -9,7 +9,10 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.google.gson.Gson
+import com.asmr.player.data.lyrics.EXTRA_ALBUM_WORK_ID
+import com.asmr.player.data.lyrics.EXTRA_LYRICS_RELATIVE_PATH_NO_EXT
 import com.asmr.player.data.lyrics.EXTRA_REMOTE_SUBTITLE_SOURCES_JSON
+import com.asmr.player.data.lyrics.EXTRA_TRACK_GROUP
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -45,7 +48,10 @@ data class PersistedPlaybackQueueItem(
     val remoteSubtitleSources: List<PersistedRemoteSubtitleSource> = emptyList(),
     val albumCv: String? = null,
     val durationMs: Long? = null,
-    val sourcePlaylistId: Long? = null
+    val sourcePlaylistId: Long? = null,
+    val albumWorkId: String? = null,
+    val trackGroup: String? = null,
+    val lyricsRelativePathNoExt: String? = null
 )
 
 data class PersistedRemoteSubtitleSource(
@@ -96,7 +102,10 @@ internal fun capturePersistedPlaybackState(
             rjCode = extras?.takeIf { it.containsKey("rj_code") }?.getString("rj_code"),
             remoteSubtitleSources = decodePersistedRemoteSubtitleSources(
                 extras?.getString(EXTRA_REMOTE_SUBTITLE_SOURCES_JSON)
-            )
+            ),
+            albumWorkId = extras?.getString(EXTRA_ALBUM_WORK_ID)?.takeIf { it.isNotBlank() },
+            trackGroup = extras?.getString(EXTRA_TRACK_GROUP)?.takeIf { it.isNotBlank() },
+            lyricsRelativePathNoExt = extras?.getString(EXTRA_LYRICS_RELATIVE_PATH_NO_EXT)?.takeIf { it.isNotBlank() }
         )
     }
     if (persistedQueue.isEmpty()) return null

@@ -135,6 +135,11 @@ private fun buildExactTargetKey(
     }
 }
 
+private val ONLINE_MEDIA_PATH_EXTENSIONS = setOf(
+    "mp3", "flac", "wav", "m4a", "ogg", "aac", "opus",
+    "mp4", "m4v", "webm", "mkv", "mov", "m3u8"
+)
+
 private fun buildFallbackTargetKey(
     albumIdentity: String,
     title: String,
@@ -144,8 +149,20 @@ private fun buildFallbackTargetKey(
     val identity = normalizeAlbumIdentity(albumIdentity)
     return when {
         identity.isNotBlank() -> "album_name\u0000$identity\u0000${TrackKeyNormalizer.buildKey(title, group, null)}"
-        else -> "media\u0000${mediaId.trim()}"
+        else -> buildOnlineFallbackTargetKey(mediaId)
     }
+}
+
+private fun buildOnlineFallbackTargetKey(mediaId: String): String {
+    val trimmed = mediaId.trim()
+    if (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true)) {
+        val stripped = trimmed.substringBefore('#').substringBefore('?')
+        val ext = stripped.substringAfterLast('/', "").substringAfterLast('.', "").lowercase()
+        if (ext in ONLINE_MEDIA_PATH_EXTENSIONS) {
+            return "media_path\u0000$stripped"
+        }
+    }
+    return "media\u0000$trimmed"
 }
 
 private fun normalizeAlbumIdentity(value: String): String {

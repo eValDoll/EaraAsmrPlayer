@@ -24,7 +24,10 @@ data class LyricsUiState(
     val title: String = "",
     val contentKey: String = "",
     val isLoading: Boolean = false,
-    val lyrics: List<SubtitleEntry> = emptyList()
+    val lyrics: List<SubtitleEntry> = emptyList(),
+    val hasManualSource: Boolean = false,
+    val manualSourceDisplayName: String = "",
+    val manualOffsetMs: Long = 0L
 )
 
 @HiltViewModel
@@ -34,16 +37,33 @@ class LyricsViewModel @Inject constructor(
 ) : ViewModel() {
     val playback = playerConnection.snapshot
 
+    @Volatile
+    private var lastLoadedContentKey: String? = null
+
     @OptIn(ExperimentalCoroutinesApi::class)
     val uiState: StateFlow<LyricsUiState> = combine(
         playback.map { it.currentMediaItem }.distinctUntilChangedBy(::lyricsContentKeyForItem),
         playerConnection.lyricsReloadRequests.onStart { emit(Unit) }
     ) { item, _ -> item }.flatMapLatest { item ->
         val mediaKey = lyricsContentKeyForItem(item)
+        val shouldEmitLoading = item != null && mediaKey != lastLoadedContentKey
         lyricsLoader.observe(item).map { result ->
-            LyricsUiState(title = result.title, contentKey = mediaKey, lyrics = result.lyrics)
+            lastLoadedContentKey = mediaKey
+            LyricsUiState(
+                title = result.title,
+                contentKey = mediaKey,
+                lyrics = result.lyrics,
+                hasManualSource = result.hasManualSource,
+                manualSourceDisplayName = result.manualSourceDisplayName,
+                manualOffsetMs = result.manualOffsetMs
+            )
         }.onStart {
-            emit(LyricsUiState(contentKey = mediaKey, isLoading = item != null))
+            if (shouldEmitLoading) {
+                emit(LyricsUiState(contentKey = mediaKey, isLoading = true))
+            } else if (item == null) {
+                lastLoadedContentKey = null
+                emit(LyricsUiState())
+            }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LyricsUiState())
 
