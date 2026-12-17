@@ -1317,4 +1317,12 @@
     <string name="eq_tapping_crisp">拍打-清脆 (Tapping-Crisp)</string>
     <string name="eq_tapping_dull">拍打-沉闷 (Tapping-Dull)</string>
     <string name="eq_vocal">人声增强 (Vocal)</string>
+    <string name="ui_manual_lyrics_title" formatted="false">"手动字幕"</string>
+    <string name="ui_manual_lyrics_unnamed" formatted="false">"已导入字幕"</string>
+    <string name="ui_lyrics_offset_title" formatted="false">"字幕时间轴偏移"</string>
+    <string name="ui_lyrics_offset_hint" formatted="false">"负值提前显示，正值延后显示"</string>
+    <string name="ui_reset_offset" formatted="false">"重置"</string>
+    <string name="ui_replace_manual_lyrics" formatted="false">"更换本地字幕"</string>
+    <string name="ui_remove_manual_lyrics" formatted="false">"移除手动字幕"</string>
+    <string name="ui_manual_lyrics_removed" formatted="false">"已移除手动字幕"</string>
 </resources>

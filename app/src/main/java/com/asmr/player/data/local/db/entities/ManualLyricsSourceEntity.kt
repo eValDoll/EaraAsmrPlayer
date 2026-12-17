@@ -1,5 +1,6 @@
 package com.asmr.player.data.local.db.entities
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -20,6 +21,8 @@ data class ManualLyricsSourceEntity(
     val sourceUri: String,
     val displayName: String,
     val createdAt: Long,
-    val updatedAt: Long
+    val updatedAt: Long,
+    @ColumnInfo(defaultValue = "0")
+    val offsetMs: Long = 0L
 )
 

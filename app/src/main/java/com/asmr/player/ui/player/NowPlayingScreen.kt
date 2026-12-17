@@ -1162,7 +1162,6 @@ internal fun NowPlayingScreen(
         playerSurfaceColors(colorScheme, playerBackgroundMode, coverBackgroundEnabled)
     }
     val uriText = item?.localConfiguration?.uri?.toString().orEmpty()
-    val isOnlineMedia = remember(uriText, item?.mediaId) { item.isOnlineMedia() }
     val artworkModel = remember(metadata?.artworkUri) {
         sanitizeBackdropArtworkModel(metadata?.artworkUri)
     }
@@ -1285,10 +1284,16 @@ internal fun NowPlayingScreen(
             lyricsViewModel.refreshCurrentLyrics()
         }
     }
+    var showManualLyricsSheet by remember { mutableStateOf(false) }
+    val launchManualLyricsPicker: (() -> Unit)? = if (canBindManualLyrics) {
+        { lyricsPicker.launch(lyricsPickerMimeTypes) }
+    } else {
+        null
+    }
     val openManualLyricsAction: (() -> Unit)? = if (canBindManualLyrics) {
         {
-            if (isOnlineMedia) {
-                viewModel.showOnlineManualLyricsUnsupported()
+            if (lyricsState.hasManualSource) {
+                showManualLyricsSheet = true
             } else {
                 lyricsPicker.launch(lyricsPickerMimeTypes)
             }
@@ -1578,6 +1583,7 @@ internal fun NowPlayingScreen(
                 onShowSleepTimer = onShowSleepTimer,
                 onShowQueue = onShowQueue,
                 onManualBindLyrics = if (surfaceMode == NowPlayingSurfaceMode.LYRICS) openManualLyricsAction else null,
+                hasManualLyrics = lyricsState.hasManualSource,
                 navigationEnabled = !pendingRouteExit,
                 showTitle = showSharedHeaderTitle,
                 showDivider = !(isLandscape && surfaceMode == NowPlayingSurfaceMode.PLAYER),
@@ -2346,7 +2352,7 @@ internal fun NowPlayingScreen(
                                                         viewModel.seekTo(targetMs)
                                                         viewModel.play()
                                                     },
-                                                    onAddLyrics = openManualLyricsAction,
+                                                    onAddLyrics = launchManualLyricsPicker,
                                                     transparentTimelineControls = true,
                                                     interactionEnabled = lyricsExpandedInteractionEnabled,
                                                     stableFocusAnchor = true,
@@ -2494,7 +2500,7 @@ internal fun NowPlayingScreen(
                             viewModel.seekTo(targetMs)
                             viewModel.play()
                         },
-                        onAddLyrics = openManualLyricsAction,
+                        onAddLyrics = launchManualLyricsPicker,
                         transparentTimelineControls = true,
                         contentKey = lyricsState.contentKey,
                         contentVisible = !lyricsState.isLoading,
@@ -2530,6 +2536,26 @@ internal fun NowPlayingScreen(
                 onDismiss = { tagViewModel.dismiss() },
                 onApplyUserTags = { tagViewModel.applyUserTags(it) }
             )
+        }
+
+        if (showManualLyricsSheet && lyricsState.hasManualSource) {
+            PlayerModalSheet(onDismissRequest = { showManualLyricsSheet = false }) { sheetMaxHeight ->
+                ManualLyricsSheetContent(
+                    displayName = lyricsState.manualSourceDisplayName,
+                    offsetMs = lyricsState.manualOffsetMs,
+                    onAdjustOffset = { deltaMs -> viewModel.adjustManualLyricsOffset(deltaMs) },
+                    onResetOffset = { viewModel.resetManualLyricsOffset() },
+                    onReplaceLyrics = {
+                        showManualLyricsSheet = false
+                        lyricsPicker.launch(lyricsPickerMimeTypes)
+                    },
+                    onRemoveLyrics = {
+                        viewModel.clearManualLyrics { showManualLyricsSheet = false }
+                    },
+                    onDismiss = { showManualLyricsSheet = false },
+                    modifier = Modifier.heightIn(max = sheetMaxHeight)
+                )
+            }
         }
 
         if (showSliceSheet) {

@@ -58,6 +58,16 @@ class SubtitleParserTest {
     }
 
     @Test
+    fun parseBytes_decodesShiftJisJapaneseLrcWithoutMojibake() {
+        val bytes = "[00:01.00]おやすみなさい、ご主人様テスト".toByteArray(Charset.forName("Windows-31J"))
+
+        val parsed = SubtitleParser.parseBytes("lrc", bytes)
+
+        assertEquals(1, parsed.size)
+        assertEquals("おやすみなさい、ご主人様テスト", parsed.single().text)
+    }
+
+    @Test
     fun parseBytes_decodesUtf16BomLrc() {
         val textBytes = "[00:01.00]日文字幕".toByteArray(Charsets.UTF_16LE)
         val bytes = byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + textBytes

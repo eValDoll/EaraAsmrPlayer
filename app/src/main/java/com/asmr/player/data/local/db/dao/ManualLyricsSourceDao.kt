@@ -24,6 +24,12 @@ interface ManualLyricsSourceDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: ManualLyricsSourceEntity): Long
 
+    @Query("UPDATE manual_lyrics_sources SET offsetMs = :offsetMs, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun updateOffsetById(id: Long, offsetMs: Long, updatedAt: Long)
+
+    @Query("DELETE FROM manual_lyrics_sources WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
     @Query("DELETE FROM manual_lyrics_sources WHERE exactTargetKey = :exactTargetKey")
     suspend fun deleteByExactTargetKey(exactTargetKey: String)
 

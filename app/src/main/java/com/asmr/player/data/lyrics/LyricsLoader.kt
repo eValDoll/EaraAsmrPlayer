@@ -49,8 +49,26 @@ import javax.inject.Singleton
 data class LyricsResult(
     val title: String,
     val lyrics: List<SubtitleEntry>,
-    val exactTrackTitle: String? = null
+    val exactTrackTitle: String? = null,
+    val hasManualSource: Boolean = false,
+    val manualSourceDisplayName: String = "",
+    val manualOffsetMs: Long = 0L
 )
+
+private data class LoadedManualLyrics(
+    val entries: List<SubtitleEntry>,
+    val displayName: String,
+    val offsetMs: Long
+)
+
+internal fun applySubtitleOffset(entries: List<SubtitleEntry>, offsetMs: Long): List<SubtitleEntry> {
+    if (offsetMs == 0L || entries.isEmpty()) return entries
+    return entries.map { entry ->
+        val shiftedStart = (entry.startMs + offsetMs).coerceAtLeast(0L)
+        val shiftedEnd = (entry.endMs + offsetMs).coerceAtLeast(shiftedStart + 200L)
+        entry.copy(startMs = shiftedStart, endMs = shiftedEnd)
+    }
+}
 
 @Singleton
 class LyricsLoader @Inject constructor(
@@ -110,8 +128,15 @@ class LyricsLoader @Inject constructor(
         }
 
         val manualLyrics = loadManualLyrics(target, cache)
-        if (manualLyrics.isNotEmpty()) {
-            return LyricsResult(title = title, lyrics = manualLyrics, exactTrackTitle = exactTrackTitle)
+        if (manualLyrics != null) {
+            return LyricsResult(
+                title = title,
+                lyrics = manualLyrics.entries,
+                exactTrackTitle = exactTrackTitle,
+                hasManualSource = true,
+                manualSourceDisplayName = manualLyrics.displayName,
+                manualOffsetMs = manualLyrics.offsetMs
+            )
         }
 
         if (track == null) {
@@ -156,11 +181,18 @@ class LyricsLoader @Inject constructor(
         return fetchText(url)
     }
 
-    private suspend fun loadManualLyrics(target: LyricsTargetContext, cache: LyricsReadCache?): List<SubtitleEntry> {
-        val manual = manualLyricsSourceRepository.findBestMatch(target) ?: return emptyList()
+    private suspend fun loadManualLyrics(target: LyricsTargetContext, cache: LyricsReadCache?): LoadedManualLyrics? {
+        val manual = manualLyricsSourceRepository.findBestMatch(target) ?: return null
         val key = "${manual.sourceUri}|${manual.updatedAt}"
-        return cache?.manual?.takeIf { it.first == key }?.second
+        val rawEntries = cache?.manual?.takeIf { it.first == key }?.second
             ?: readLyricsFromUri(manual.sourceUri).also { cache?.manual = key to it }
+        if (rawEntries.isEmpty()) return null
+        val shiftedEntries = applySubtitleOffset(rawEntries, manual.offsetMs)
+        return LoadedManualLyrics(
+            entries = shiftedEntries,
+            displayName = manual.displayName,
+            offsetMs = manual.offsetMs
+        )
     }
 
     private suspend fun importBestLyricsIfPossible(track: TrackEntity, target: LyricsTargetContext): List<SubtitleEntry> {

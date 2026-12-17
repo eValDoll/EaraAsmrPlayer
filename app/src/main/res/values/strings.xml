@@ -1317,4 +1317,12 @@
     <string name="eq_tapping_crisp">Tapping – Crisp</string>
     <string name="eq_tapping_dull">Tapping – Dull</string>
     <string name="eq_vocal">Vocal</string>
+    <string name="ui_manual_lyrics_title" formatted="false">"Manual lyrics"</string>
+    <string name="ui_manual_lyrics_unnamed" formatted="false">"Imported subtitle"</string>
+    <string name="ui_lyrics_offset_title" formatted="false">"Subtitle timing offset"</string>
+    <string name="ui_lyrics_offset_hint" formatted="false">"Negative shows earlier, positive shows later"</string>
+    <string name="ui_reset_offset" formatted="false">"Reset"</string>
+    <string name="ui_replace_manual_lyrics" formatted="false">"Replace subtitle file"</string>
+    <string name="ui_remove_manual_lyrics" formatted="false">"Remove manual subtitle"</string>
+    <string name="ui_manual_lyrics_removed" formatted="false">"Manual subtitle removed"</string>
 </resources>

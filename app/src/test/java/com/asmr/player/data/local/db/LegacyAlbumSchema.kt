@@ -8,8 +8,13 @@ internal fun removeManualCoverColumnForLegacySchema(database: SupportSQLiteDatab
 }
 
 internal fun removeTagMetadataColumnsForLegacySchema(database: SupportSQLiteDatabase) {
+    removeManualLyricsOffsetColumnForLegacySchema(database)
     removeColumnForLegacySchema(database, "albums", "tagDetailsJson")
     removeColumnForLegacySchema(database, "download_tasks", "albumTagDetailsJson")
+}
+
+internal fun removeManualLyricsOffsetColumnForLegacySchema(database: SupportSQLiteDatabase) {
+    removeColumnForLegacySchema(database, "manual_lyrics_sources", "offsetMs")
 }
 
 private fun removeColumnForLegacySchema(database: SupportSQLiteDatabase, table: String, column: String) {
@@ -18,7 +23,7 @@ private fun removeColumnForLegacySchema(database: SupportSQLiteDatabase, table: 
         it.getString(0)
     }
     val manualColumn = Regex(
-        """,\s*[`"]?${column}[`"]?\s+TEXT\s+NOT\s+NULL\s+DEFAULT\s+'[^']*'""",
+        """,\s*[`"]?${column}[`"]?\s+(?:TEXT\s+NOT\s+NULL\s+DEFAULT\s+'[^']*'|INTEGER\s+NOT\s+NULL\s+DEFAULT\s+'?-?\d+'?)""",
         RegexOption.IGNORE_CASE,
     )
     check(manualColumn.findAll(createSql).count() == 1)

@@ -7,12 +7,15 @@ import androidx.room.withTransaction
 import com.asmr.player.data.local.db.AppDatabase
 import com.asmr.player.data.local.db.AppDatabaseMigrations
 import com.asmr.player.data.local.db.removeManualCoverColumnForLegacySchema
+import com.asmr.player.data.local.db.removeManualLyricsOffsetColumnForLegacySchema
 import com.asmr.player.data.local.db.entities.AlbumEntity
 import com.asmr.player.data.local.db.entities.SubtitleEntity
 import com.asmr.player.data.local.db.entities.TrackEntity
 import com.asmr.player.subtitle.GeneratedSubtitleFileExporter
 import com.asmr.player.playback.MediaItemFactory
 import com.asmr.player.playback.withExactTrackTitle
+import com.asmr.player.util.OnlineLyricsStore
+import com.asmr.player.util.RemoteSubtitleSource
 import com.asmr.player.util.SubtitleParser
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -61,6 +64,7 @@ class LyricsPersistenceTest {
 
     @After
     fun tearDown() {
+        OnlineLyricsStore.clear()
         database.close()
         context.deleteDatabase(databaseName)
     }
@@ -332,9 +336,152 @@ class LyricsPersistenceTest {
         assertTrue(loader.load(item).lyrics.isEmpty())
     }
 
+    @Test
+    fun onlineMedia_manualSubtitlePersistsAcrossReopenAndOverridesRemoteSources() = runBlocking {
+        val subtitleFile = temporaryFolder.newFile("online_custom.lrc").apply {
+            writeText("[00:01.00]手动上传的在线字幕", Charsets.UTF_8)
+        }
+        val initialOnlineItem = MediaItemFactory.fromDetails(
+            mediaId = "https://cdn1.example/track01.mp3?token=abc",
+            uri = "https://cdn1.example/track01.mp3?token=abc",
+            title = "01.mp3",
+            rjCode = "RJ123456",
+            lyricsRelativePathNoExt = "disc1/01",
+            remoteSubtitleSources = listOf(RemoteSubtitleSource("https://cdn1.example/01.vtt", "ja", "vtt"))
+        )
+        OnlineLyricsStore.set(
+            initialOnlineItem.mediaId,
+            listOf(RemoteSubtitleSource("https://cdn1.example/01.vtt", "ja", "vtt"))
+        )
+
+        val repo = ManualLyricsSourceRepository(database.manualLyricsSourceDao(), context)
+        val initialTarget = lyricsTargetContextFromMediaItem(initialOnlineItem)!!
+        repo.upsert(initialTarget, subtitleFile.absolutePath)
+
+        val loaded = loader.load(initialOnlineItem)
+        assertTrue(loaded.hasManualSource)
+        assertEquals("online_custom.lrc", loaded.manualSourceDisplayName)
+        assertEquals(listOf("手动上传的在线字幕"), loaded.lyrics.map { it.text })
+
+        database.close()
+        openDatabase()
+
+        val refreshedUrlItem = MediaItemFactory.fromDetails(
+            mediaId = "https://cdn2.example/track01.mp3?token=xyz",
+            uri = "https://cdn2.example/track01.mp3?token=xyz",
+            title = "01.mp3",
+            rjCode = "RJ123456",
+            lyricsRelativePathNoExt = "disc1/01"
+        )
+        val reloaded = loader.load(refreshedUrlItem)
+        assertTrue(reloaded.hasManualSource)
+        assertEquals(listOf("手动上传的在线字幕"), reloaded.lyrics.map { it.text })
+
+        val cleared = ManualLyricsSourceRepository(database.manualLyricsSourceDao(), context)
+            .clear(lyricsTargetContextFromMediaItem(refreshedUrlItem)!!)
+        assertTrue(cleared)
+        val afterClear = loader.load(refreshedUrlItem)
+        assertFalse(afterClear.hasManualSource)
+        assertTrue(afterClear.lyrics.isEmpty())
+    }
+
+    @Test
+    fun onlineMedia_withoutAlbumIdentity_matchesAcrossSignedQueryRotation() = runBlocking {
+        val subtitleFile = temporaryFolder.newFile("signed_cdn.lrc").apply {
+            writeText("[00:02.00]签名刷新后依然匹配", Charsets.UTF_8)
+        }
+        val firstItem = MediaItemFactory.fromDetails(
+            mediaId = "https://cdn.example/audio/track01.mp3?token=old",
+            uri = "https://cdn.example/audio/track01.mp3?token=old",
+            title = "track01"
+        )
+        val repo = ManualLyricsSourceRepository(database.manualLyricsSourceDao(), context)
+        repo.upsert(lyricsTargetContextFromMediaItem(firstItem)!!, subtitleFile.absolutePath)
+
+        val rotatedItem = MediaItemFactory.fromDetails(
+            mediaId = "https://cdn.example/audio/track01.mp3?token=new",
+            uri = "https://cdn.example/audio/track01.mp3?token=new",
+            title = "track01"
+        )
+        val result = loader.load(rotatedItem)
+        assertTrue(result.hasManualSource)
+        assertEquals(listOf("签名刷新后依然匹配"), result.lyrics.map { it.text })
+    }
+
+    @Test
+    fun manualSubtitleOffset_shiftsEntriesPersistsAndResets() = runBlocking {
+        val subtitleFile = temporaryFolder.newFile("offset_test.lrc").apply {
+            writeText("[00:01.00]第一句\n[00:03.00]第二句", Charsets.UTF_8)
+        }
+        val onlineItem = MediaItemFactory.fromDetails(
+            mediaId = "https://cdn.example/offset.mp3",
+            uri = "https://cdn.example/offset.mp3",
+            title = "offset",
+            rjCode = "RJ999001",
+            lyricsRelativePathNoExt = "01"
+        )
+        val target = lyricsTargetContextFromMediaItem(onlineItem)!!
+        val repo = ManualLyricsSourceRepository(database.manualLyricsSourceDao(), context)
+        repo.upsert(target, subtitleFile.absolutePath)
+
+        repo.updateOffset(target, 500L)
+        val positiveResult = loader.load(onlineItem)
+        assertEquals(500L, positiveResult.manualOffsetMs)
+        assertEquals(listOf(1_500L, 3_500L), positiveResult.lyrics.map { it.startMs })
+
+        repo.updateOffset(target, -1_500L)
+        database.close()
+        openDatabase()
+
+        val negativeResult = loader.load(onlineItem)
+        assertEquals(-1_500L, negativeResult.manualOffsetMs)
+        assertEquals(listOf(0L, 1_500L), negativeResult.lyrics.map { it.startMs })
+        assertTrue(negativeResult.lyrics[0].endMs >= negativeResult.lyrics[0].startMs + 200L)
+
+        ManualLyricsSourceRepository(database.manualLyricsSourceDao(), context).updateOffset(target, 0L)
+        val resetResult = loader.load(onlineItem)
+        assertEquals(0L, resetResult.manualOffsetMs)
+        assertEquals(listOf(1_000L, 3_000L), resetResult.lyrics.map { it.startMs })
+    }
+
+    @Test
+    fun upgradingVersion38_preservesManualLyricsWithZeroOffset() = runBlocking {
+        val subtitleFile = temporaryFolder.newFile("legacy_v38.lrc").apply {
+            writeText("[00:01.00]升级前手动字幕", Charsets.UTF_8)
+        }
+        val onlineItem = MediaItemFactory.fromDetails(
+            mediaId = "https://cdn.example/v38.mp3",
+            uri = "https://cdn.example/v38.mp3",
+            title = "v38",
+            rjCode = "RJ380001",
+            lyricsRelativePathNoExt = "01"
+        )
+        val target = lyricsTargetContextFromMediaItem(onlineItem)!!
+        ManualLyricsSourceRepository(database.manualLyricsSourceDao(), context)
+            .upsert(target, subtitleFile.absolutePath)
+
+        database.openHelper.writableDatabase.let {
+            removeManualLyricsOffsetColumnForLegacySchema(it)
+            it.version = 38
+        }
+        database.close()
+        openDatabase()
+
+        val result = loader.load(onlineItem)
+        assertTrue(result.hasManualSource)
+        assertEquals(0L, result.manualOffsetMs)
+        assertEquals(listOf("升级前手动字幕"), result.lyrics.map { it.text })
+    }
+
     private fun openDatabase() {
         database = Room.databaseBuilder(context, AppDatabase::class.java, databaseName)
-            .allowMainThreadQueries().addMigrations(AppDatabaseMigrations.MIGRATION_34_35, AppDatabaseMigrations.MIGRATION_35_36, AppDatabaseMigrations.MIGRATION_36_37, AppDatabaseMigrations.MIGRATION_37_38).build()
+            .allowMainThreadQueries().addMigrations(
+                AppDatabaseMigrations.MIGRATION_34_35,
+                AppDatabaseMigrations.MIGRATION_35_36,
+                AppDatabaseMigrations.MIGRATION_36_37,
+                AppDatabaseMigrations.MIGRATION_37_38,
+                AppDatabaseMigrations.MIGRATION_38_39
+            ).build()
         loader = LyricsLoader(database, database.trackDao(), database.albumDao(), database.remoteSubtitleSourceDao(),
             ManualLyricsSourceRepository(database.manualLyricsSourceDao(), context),
             OkHttpClient.Builder().addInterceptor { error("本地字幕测试不应访问网络") }.build(), context)

@@ -8,7 +8,10 @@ import androidx.media3.common.MediaMetadata
 import com.asmr.player.data.local.db.dao.AlbumDao
 import com.asmr.player.data.local.db.dao.TrackDao
 import com.asmr.player.data.local.db.entities.titleForDisplay
+import com.asmr.player.data.lyrics.EXTRA_ALBUM_WORK_ID
+import com.asmr.player.data.lyrics.EXTRA_LYRICS_RELATIVE_PATH_NO_EXT
 import com.asmr.player.data.lyrics.EXTRA_REMOTE_SUBTITLE_SOURCES_JSON
+import com.asmr.player.data.lyrics.EXTRA_TRACK_GROUP
 import com.asmr.player.domain.model.Album
 import com.asmr.player.domain.model.Track
 import com.asmr.player.util.RemoteSubtitleSource
@@ -169,6 +172,11 @@ class PlaybackQueueRestorer @Inject constructor(
                         if (persisted.albumId != null) putLong("album_id", persisted.albumId)
                         if (persisted.trackId != null) putLong("track_id", persisted.trackId)
                         if (!persisted.rjCode.isNullOrBlank()) putString("rj_code", persisted.rjCode)
+                        if (!persisted.albumWorkId.isNullOrBlank()) putString(EXTRA_ALBUM_WORK_ID, persisted.albumWorkId)
+                        if (!persisted.trackGroup.isNullOrBlank()) putString(EXTRA_TRACK_GROUP, persisted.trackGroup)
+                        if (!persisted.lyricsRelativePathNoExt.isNullOrBlank()) {
+                            putString(EXTRA_LYRICS_RELATIVE_PATH_NO_EXT, persisted.lyricsRelativePathNoExt)
+                        }
                         encodeRemoteSubtitleSources(restoredRemoteSubtitleSources)?.let { encoded ->
                             putString(EXTRA_REMOTE_SUBTITLE_SOURCES_JSON, encoded)
                         }

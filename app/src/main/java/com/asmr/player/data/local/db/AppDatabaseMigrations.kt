@@ -673,6 +673,12 @@ object AppDatabaseMigrations {
         }
     }
 
+    val MIGRATION_38_39: Migration = object : Migration(38, 39) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE manual_lyrics_sources ADD COLUMN offsetMs INTEGER NOT NULL DEFAULT 0")
+        }
+    }
+
     private fun createItemChildTable(
         db: SupportSQLiteDatabase,
         table: String,

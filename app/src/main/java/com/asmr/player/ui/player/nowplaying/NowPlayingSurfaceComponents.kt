@@ -56,6 +56,7 @@ internal fun PlayerSurfaceHeader(
     onShowSleepTimer: () -> Unit,
     onShowQueue: () -> Unit,
     onManualBindLyrics: (() -> Unit)? = null,
+    hasManualLyrics: Boolean = false,
     navigationEnabled: Boolean,
     showTitle: Boolean = true,
     showDivider: Boolean = true,
@@ -110,7 +111,7 @@ internal fun PlayerSurfaceHeader(
                         painter = painterResource(R.drawable.ic_manual_subtitle_import),
                         contentDescription = appString(R.string.ui_manually_bind_lyrics),
                         modifier = Modifier.size(if (isLandscape) 20.dp else 22.dp),
-                        tint = colorScheme.onSurface
+                        tint = if (hasManualLyrics) colorScheme.primary else colorScheme.onSurface
                     )
                 }
             }

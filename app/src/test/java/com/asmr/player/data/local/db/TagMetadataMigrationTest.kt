@@ -15,7 +15,7 @@ class TagMetadataMigrationTest : LocalizedRobolectricTest() {
         val context = RuntimeEnvironment.getApplication()
         val name = File.createTempFile("tag-migration-", ".db").absolutePath
         fun open() = Room.databaseBuilder(context, AppDatabase::class.java, name)
-            .addMigrations(AppDatabaseMigrations.MIGRATION_37_38).allowMainThreadQueries().build()
+            .addMigrations(AppDatabaseMigrations.MIGRATION_37_38, AppDatabaseMigrations.MIGRATION_38_39).allowMainThreadQueries().build()
         try {
             val album = AlbumEntity(title = "作品", path = "/work", tags = "耳かき,我的标签")
             val task = DownloadTaskEntity(taskKey = "legacy", title = "下载", rootDir = "/downloads", albumTagsCsv = "耳かき", createdAt = 1, updatedAt = 2)
@@ -30,7 +30,7 @@ class TagMetadataMigrationTest : LocalizedRobolectricTest() {
             open().useDatabase { db ->
                 assertEquals(album.copy(id = albumId), db.albumDao().getAlbumById(albumId))
                 assertEquals(task.copy(id = taskId), db.downloadDao().getTaskById(taskId))
-                assertEquals(38, db.openHelper.writableDatabase.version)
+                assertEquals(39, db.openHelper.writableDatabase.version)
             }
         } finally { context.deleteDatabase(name) }
     }

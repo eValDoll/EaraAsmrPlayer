@@ -43,8 +43,47 @@ object SubtitleParser {
         }
 
         return decodeStrict(bytes, Charsets.UTF_8)
-            ?: decodeStrict(bytes, Charset.forName("GB18030"))
-            ?: bytes.toString(Charset.forName("GB18030"))
+            ?: decodeLegacyMultibyteText(bytes)
+    }
+
+    private fun decodeLegacyMultibyteText(bytes: ByteArray): String {
+        val gbCharset = Charset.forName("GB18030")
+        val sjisCharset = runCatching { Charset.forName("Windows-31J") }
+            .getOrElse { Charset.forName("Shift_JIS") }
+
+        val gbText = decodeStrict(bytes, gbCharset)
+        val sjisText = decodeStrict(bytes, sjisCharset)
+
+        return when {
+            gbText != null && sjisText == null -> gbText
+            sjisText != null && gbText == null -> sjisText
+            gbText != null && sjisText != null -> {
+                val shouldUseSjis = containsFullwidthKana(sjisText) &&
+                    scoreDecodedSubtitleText(sjisText) > scoreDecodedSubtitleText(gbText)
+                if (shouldUseSjis) sjisText else gbText
+            }
+            else -> bytes.toString(gbCharset)
+        }
+    }
+
+    private fun containsFullwidthKana(text: String): Boolean {
+        return text.any { ch -> ch in '\u3040'..'\u30FF' }
+    }
+
+    private fun scoreDecodedSubtitleText(text: String): Int {
+        var score = 0
+        for (ch in text) {
+            when (ch) {
+                in '\u3040'..'\u309F', in '\u30A0'..'\u30FF' -> score += 4
+                in '\u4E00'..'\u9FFF' -> score += 2
+                in '\uFF61'..'\uFF9F' -> score -= 4
+                in '\u3400'..'\u4DBF', in '\uE000'..'\uF8FF', '\uFFFD' -> score -= 5
+                else -> if (ch.code < 0x20 && ch != '\r' && ch != '\n' && ch != '\t') {
+                    score -= 5
+                }
+            }
+        }
+        return score
     }
 
     fun parseText(extension: String, content: String): List<SubtitleEntry> {
