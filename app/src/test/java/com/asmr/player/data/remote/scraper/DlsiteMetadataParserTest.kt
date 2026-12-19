@@ -13,10 +13,10 @@ class DlsiteMetadataParserTest {
         val rows = options.mapIndexed { index, value ->
             val workNo = "RJ12345$index"
             """
-                <tr data-list_item_product_id="$workNo"><td>
-                    <input data-product_id="$workNo" data-options="$value">
-                    <div class="work_name"><a>作品 $index</a></div>
-                </td></tr>
+                <tr data-list_item_product_id="$workNo">
+                    <div hidden class="ga4_event_item_$workNo" data-product_id="$workNo" data-options="$value"></div>
+                    <td><div class="work_name"><a>作品 $index</a></div></td>
+                </tr>
             """.trimIndent()
         }.joinToString("")
         val doc = Jsoup.parse("""
@@ -24,6 +24,7 @@ class DlsiteMetadataParserTest {
             <div class="page_no"><strong>3</strong><a data-value="12">最后一页</a></div>
         """.trimIndent())
 
+        assertTrue(doc.select("tr[data-list_item_product_id] [data-options]").isEmpty())
         val chinese = parseDlsiteSearchPage(doc, "zh_CN", 3, chineseTranslatedOnly = true)
         assertEquals(listOf("RJ123451", "RJ123452", "RJ123453"), chinese.items.map { it.rjCode })
         assertEquals(12, chinese.lastPage)

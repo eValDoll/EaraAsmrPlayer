@@ -32,14 +32,20 @@ internal fun parseDlsiteSearchPage(
     chineseTranslatedOnly: Boolean = false
 ): DlsiteSearchResult {
     val rows = doc.select("#search_result_list.loading_display_open tr[data-list_item_product_id]")
-    val items = rows.mapNotNull { row ->
-        if (chineseTranslatedOnly) {
-            val options = row.selectFirst("[data-product_id][data-options]")?.attr("data-options").orEmpty()
-            if (options.split('#').none { it in chineseWorkOptions }) return@mapNotNull null
+    // DLsite 将语言选项放在独立的商品统计元素上，HTML 解析器可能将其移出表格行。
+    val chineseWorkNos = if (chineseTranslatedOnly) {
+        doc.select("[data-product_id][data-options]").mapNotNullTo(mutableSetOf()) { product ->
+            val options = product.attr("data-options").split('#')
+            DlsiteWorkNo.normalizeWorkNo(product.attr("data-product_id"))
+                .takeIf { it.isNotBlank() && options.any { option -> option in chineseWorkOptions } }
         }
+    } else {
+        emptySet()
+    }
+    val items = rows.mapNotNull { row ->
         val workNo = DlsiteWorkNo.normalizeWorkNo(row.attr("data-list_item_product_id"))
         val titleLink = row.selectFirst(".work_name a") ?: return@mapNotNull null
-        if (workNo.isBlank()) return@mapNotNull null
+        if (workNo.isBlank() || (chineseTranslatedOnly && workNo !in chineseWorkNos)) return@mapNotNull null
 
         val tags = parseDlsiteTags(row.select(".search_tag a"))
         val image = row.selectFirst(".work_thumb img")
