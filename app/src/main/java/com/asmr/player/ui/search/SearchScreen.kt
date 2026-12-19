@@ -523,6 +523,7 @@ private fun SearchScreenContent(
     }
 
     LaunchedEffect(
+        selectedFilter,
         success?.pendingRequest,
         success?.order,
         success?.collectedSort,
