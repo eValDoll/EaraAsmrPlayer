@@ -222,6 +222,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -999,8 +1000,15 @@ fun MainContainer(
     fun requestMiniPlayerPlayFeedback() {
         miniPlayerPlayFeedbackSignal += 1L
     }
-    val primaryPagerRoutes = remember(defaultNavItems) { defaultNavItems.map { it.route } }
-    val primaryPagePreloadState = remember(primaryPagerRoutes) {
+    val settingsViewModel: SettingsViewModel = hiltViewModel(activityViewModelStoreOwner)
+    val bottomNavigationOrder by settingsViewModel.bottomNavigationOrder.collectAsStateWithLifecycle(
+        initialValue = initialBottomNavigationOrder,
+    )
+    val bottomNavItems = remember(defaultNavItems, bottomNavigationOrder) {
+        orderBottomChromeNavItems(defaultNavItems, bottomNavigationOrder)
+    }
+    val primaryPagerRoutes = remember(bottomNavItems) { bottomNavItems.map { it.route } }
+    val primaryPagePreloadState = remember(primaryPagerRoutes.size) {
         PrimaryPagePreloadState(primaryPagerRoutes.size)
     }
     val initialLibraryContentReady = remember(libraryViewModel) { kotlinx.coroutines.CompletableDeferred<Unit>() }
@@ -1068,13 +1076,6 @@ fun MainContainer(
     val scope = rememberCoroutineScope()
     val downloadsViewModel: DownloadsViewModel = hiltViewModel(activityViewModelStoreOwner)
     val onlineAudioDownloadConfirmation by downloadsViewModel.onlineAudioDownloadConfirmation.collectAsStateWithLifecycle()
-    val settingsViewModel: SettingsViewModel = hiltViewModel(activityViewModelStoreOwner)
-    val bottomNavigationOrder by settingsViewModel.bottomNavigationOrder.collectAsStateWithLifecycle(
-        initialValue = initialBottomNavigationOrder,
-    )
-    val bottomNavItems = remember(defaultNavItems, bottomNavigationOrder) {
-        orderBottomChromeNavItems(defaultNavItems, bottomNavigationOrder)
-    }
     val hasCurrentMediaItem by remember(playerViewModel) {
         playerViewModel.playback
             .map { it.currentMediaItem != null }
@@ -1514,6 +1515,8 @@ fun MainContainer(
     LaunchedEffect(primaryPagerState, primaryPagerRoutes) {
         snapshotFlow { primaryPagerState.settledPage }
             .distinctUntilChanged()
+            // 顺序变更时先由路由同步新页索引，旧的 settledPage 不能触发导航。
+            .drop(1)
             .collect { page ->
                 if (pendingPrimaryNavigationRoute != null) return@collect
                 val currentPrimary = currentPrimaryRouteState.value ?: return@collect
@@ -2287,7 +2290,7 @@ fun MainContainer(
                                                     searchAssistInitialRequest = request
                                                     navController.navigateSingleTop(Routes.searchAssist(request.keyword))
                                                 },
-                                                onAlbumClick = searchAlbumClick@ { album, fromPurchasedOnly, hasResolvedDetail ->
+                                                onAlbumClick = searchAlbumClick@ { album, fromPurchasedOnly, fromCollectedOnly, hasResolvedDetail ->
                                                     val workNo = album.rjCode.ifBlank { album.workId }
                                                     if (workNo.isBlank()) return@searchAlbumClick
                                                     AlbumCoverHintStore.record(
@@ -2307,13 +2310,14 @@ fun MainContainer(
                                                         priceJpy = album.priceJpy,
                                                         hasAsmrOne = album.hasAsmrOne,
                                                         description = album.description,
-                                                        hasResolvedDlsiteInfo = hasResolvedDetail && !fromPurchasedOnly
+                                                        hasResolvedDlsiteInfo = hasResolvedDetail && !fromPurchasedOnly,
+                                                        collectionAvailability = album.collectionAvailability
                                                     )
                                                     openAlbumDetailFromSearch(
                                                         albumId = album.id,
                                                         rj = workNo,
                                                         preferDlsitePlay = fromPurchasedOnly,
-                                                        resourceSource = album.collectedSourceName.takeIf { !it.isNullOrBlank() },
+                                                        resourceSource = album.collectedSourceName.takeIf { fromCollectedOnly },
                                                         asmrOneWorkId = album.asmrOneWorkId?.takeIf { it > 0 }?.toLong(),
                                                     )
                                                 },
@@ -2772,6 +2776,10 @@ fun MainContainer(
                                 .toAlbumDetailInitialTab(),
                             initialResourceSource = AlbumResourceSource.entries.firstOrNull {
                                 it.name == backStackEntry.arguments?.getString("resourceSource")
+                            },
+                            autoSelectResourceSource = remember(backStackEntry) {
+                                val previousRoute = navController.previousBackStackEntry?.destination?.route
+                                previousRoute == Routes.Search || previousRoute == Routes.HotListening
                             },
                             onPlayTracks = { album, tracks, startTrack ->
                                 scope.launch {

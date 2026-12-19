@@ -502,6 +502,7 @@ fun AlbumDetailScreen(
     onSearchKeyword: (String) -> Unit = {},
     initialTab: Int? = null,
     initialResourceSource: AlbumResourceSource? = null,
+    autoSelectResourceSource: Boolean = false,
     playlistsViewModel: PlaylistsViewModel = hiltViewModel(),
     albumGroupsViewModel: AlbumGroupsViewModel = hiltViewModel(),
     settingsViewModel: SettingsViewModel = hiltViewModel(),
@@ -584,11 +585,15 @@ fun AlbumDetailScreen(
     LaunchedEffect(viewModel) {
         viewModel.setListenTogetherRjSummaryPollingEnabled(true)
     }
-    LaunchedEffect(albumId, rjCode, initialResourceSource, androidx.compose.ui.platform.LocalConfiguration.current) {
+    LaunchedEffect(albumId, rjCode, initialResourceSource, autoSelectResourceSource, androidx.compose.ui.platform.LocalConfiguration.current) {
         val hasCachedAlbum = viewModel.hasCachedAlbum(albumId, rjCode)
         isInitialRouteReady = hasCachedAlbum
         if (!hasCachedAlbum) withFrameNanos { }
-        viewModel.loadAlbumAndAwait(albumId, rjCode, force = false, initialResourceSource = initialResourceSource)
+        viewModel.loadAlbumAndAwait(
+            albumId, rjCode, force = false,
+            initialResourceSource = initialResourceSource,
+            autoSelectResourceSource = autoSelectResourceSource
+        )
         viewModel.refreshApplicationLocale()
         isInitialRouteReady = true
     }

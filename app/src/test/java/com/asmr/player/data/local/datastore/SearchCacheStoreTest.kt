@@ -59,6 +59,20 @@ class SearchCacheStoreTest {
     }
 
     @Test
+    fun chineseWorksCacheMarksOnlyResultsFromTheCorrectedFilter() = runBlocking {
+        val store = storeWithCache("""{
+            "chineseTranslatedOnly":true,"keyword":"雨音","page":2,"results":[{"title":"旧作品","path":""}]
+        }""")
+        val legacy = requireNotNull(store.readLast())
+        assertEquals(true, legacy.chineseTranslatedOnly)
+        assertEquals(false, legacy.chineseWorksFilterApplied)
+        assertEquals("雨音", legacy.keyword)
+
+        store.writeLast(legacy.copy(chineseWorksFilterApplied = true))
+        assertEquals(true, requireNotNull(store.readLast()).chineseWorksFilterApplied)
+    }
+
+    @Test
     fun legacyCollectedCacheCanCopyAlbumAndRestoreSource() = runBlocking {
         val state = requireNotNull(storeWithCache("""{
             "collectedOnly":true,"results":[{"title":"作品","path":"","rjCode":"RJ123456"}]

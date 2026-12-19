@@ -355,7 +355,7 @@ fun SearchScreen(
     windowSizeClass: WindowSizeClass,
     isActive: Boolean = true,
     isDataActive: Boolean = isActive,
-    onAlbumClick: (Album, Boolean, Boolean) -> Unit,
+    onAlbumClick: (Album, Boolean, Boolean, Boolean) -> Unit,
     onOpenSearchAssist: (SearchAssistSearchRequest) -> Unit = {},
     submittedSearchKeyword: String = "",
     submittedSearchOrderName: String = SearchSortOption.Trend.name,
@@ -405,7 +405,7 @@ private fun SearchScreenContent(
     windowSizeClass: WindowSizeClass,
     isActive: Boolean = true,
     isDataActive: Boolean = isActive,
-    onAlbumClick: (Album, Boolean, Boolean) -> Unit,
+    onAlbumClick: (Album, Boolean, Boolean, Boolean) -> Unit,
     onOpenSearchAssist: (SearchAssistSearchRequest) -> Unit = {},
     submittedSearchKeyword: String = "",
     submittedSearchOrderName: String = SearchSortOption.Trend.name,
@@ -1215,11 +1215,12 @@ private fun SearchScreenContent(
                                                         val rj = album.rjCode.ifBlank { album.workId }.trim().uppercase()
                                                         val hasResolvedDetail = rj.isNotBlank() && rj in state.enrichedDetailRjCodes
                                                         val itemPurchasedOnly = state.purchasedOnly
+                                                        val itemCollectedOnly = state.collectedOnly
                                                         val preparedItemKey = searchResultItemKey(album)
                                                         AlbumItem(
                                                             album = album,
                                                             preparedItemKey = remember(preparedItemKey) { preparedItemKey },
-                                                            onClick = { onAlbumClick(album, itemPurchasedOnly, hasResolvedDetail) },
+                                                            onClick = { onAlbumClick(album, itemPurchasedOnly, itemCollectedOnly, hasResolvedDetail) },
                                                             modifier = Modifier.animateItem(
                                                                 fadeInSpec = null,
                                                                 placementSpec = if (LocalPageAnimationsActive.current) SearchResultPlacementSpring else null,
@@ -1307,10 +1308,11 @@ private fun SearchScreenContent(
                                             val rj = album.rjCode.ifBlank { album.workId }.trim().uppercase()
                                             val hasResolvedDetail = rj.isNotBlank() && rj in state.enrichedDetailRjCodes
                                             val itemPurchasedOnly = state.purchasedOnly
+                                            val itemCollectedOnly = state.collectedOnly
                                             AlbumGridItem(
                                                 horizontal = tabletList,
                                                 album = album,
-                                                onClick = { onAlbumClick(album, itemPurchasedOnly, hasResolvedDetail) },
+                                                onClick = { onAlbumClick(album, itemPurchasedOnly, itemCollectedOnly, hasResolvedDetail) },
                                                 modifier = Modifier.animateItem(
                                                     fadeInSpec = null,
                                                     placementSpec = if (LocalPageAnimationsActive.current) SearchResultPlacementSpring else null,

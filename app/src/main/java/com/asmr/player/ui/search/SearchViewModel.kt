@@ -168,8 +168,12 @@ class SearchViewModel @Inject constructor(
         viewModelScope.launch {
             val cached = runCatching { searchCacheStore.readLast() }.getOrNull()
             if (cached != null) {
-                applyCachedState(cached)
+                val refreshChineseWorks = cached.chineseTranslatedOnly && !cached.chineseWorksFilterApplied
+                applyCachedState(if (refreshChineseWorks) cached.copy(results = emptyList()) else cached)
                 lastRequestedKeyword = cached.keyword
+                if (refreshChineseWorks) {
+                    requestPage(cached.keyword, 1, SearchPendingRequestKind.Search)
+                }
             } else {
                 val initialFilters = normalizeSearchFilters(
                     purchasedOnly = initialPurchasedOnly,
@@ -392,7 +396,9 @@ class SearchViewModel @Inject constructor(
             val previousSuccess = _uiState.value as? SearchUiState.Success
             cancelBackgroundJobs()
 
-            _uiState.value = previousSuccess?.copy(
+            _uiState.value = previousSuccess?.takeUnless {
+                chineseTranslatedOnly && (!it.chineseTranslatedOnly || it.results.isEmpty())
+            }?.copy(
                 pendingRequest = SearchPendingRequest(kind = requestKind, targetPage = page),
                 isEnriching = false,
                 enrichingRjCodes = emptySet(),
@@ -912,7 +918,8 @@ class SearchViewModel @Inject constructor(
                         page = latest.page,
                         canGoNext = latest.canGoNext,
                         lastPage = latest.lastPage,
-                        results = latest.results
+                        results = latest.results,
+                        chineseWorksFilterApplied = latest.chineseTranslatedOnly
                     )
                 )
             }

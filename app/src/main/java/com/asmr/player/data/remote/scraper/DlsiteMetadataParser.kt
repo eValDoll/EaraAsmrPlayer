@@ -23,8 +23,20 @@ private fun parseReleaseDate(text: String): String {
 private fun String.firstInteger(): Int =
     integerInText.find(this)?.value?.replace(",", "")?.toIntOrNull() ?: 0
 
-internal fun parseDlsiteSearchPage(doc: Document, locale: String?, page: Int): DlsiteSearchResult {
-    val items = doc.select("#search_result_list.loading_display_open tr[data-list_item_product_id]").mapNotNull { row ->
+private val chineseWorkOptions = setOf("CHI", "CHI_HANS", "CHI_HANT")
+
+internal fun parseDlsiteSearchPage(
+    doc: Document,
+    locale: String?,
+    page: Int,
+    chineseTranslatedOnly: Boolean = false
+): DlsiteSearchResult {
+    val rows = doc.select("#search_result_list.loading_display_open tr[data-list_item_product_id]")
+    val items = rows.mapNotNull { row ->
+        if (chineseTranslatedOnly) {
+            val options = row.selectFirst("[data-product_id][data-options]")?.attr("data-options").orEmpty()
+            if (options.split('#').none { it in chineseWorkOptions }) return@mapNotNull null
+        }
         val workNo = DlsiteWorkNo.normalizeWorkNo(row.attr("data-list_item_product_id"))
         val titleLink = row.selectFirst(".work_name a") ?: return@mapNotNull null
         if (workNo.isBlank()) return@mapNotNull null
@@ -57,7 +69,7 @@ internal fun parseDlsiteSearchPage(doc: Document, locale: String?, page: Int): D
     }
     val pagination = doc.selectFirst(".page_no")
     val currentPage = pagination?.selectFirst("strong")?.text()?.toIntOrNull()
-        ?: if (items.isEmpty()) 1 else page
+        ?: if (rows.isEmpty()) 1 else page
     val lastLink = pagination?.select("a[data-value]")?.maxOfOrNull { it.attr("data-value").toIntOrNull() ?: 0 }
     return DlsiteSearchResult(items, maxOf(currentPage, lastLink ?: 0))
 }

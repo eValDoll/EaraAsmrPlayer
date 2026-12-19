@@ -153,8 +153,8 @@ internal fun buildDlsiteSearchUrls(
 
     if (chineseTranslatedOnly) {
         val chineseWorksBase =
-            "$DLSITE_DOMAIN${storeSegment()}/fsr/=/show_type/1/work_category%5B0%5D/doujin/order/$encodedOrder/" +
-                "work_type_category%5B0%5D/audio/options%5B0%5D/CHI/options%5B1%5D/CHI_HANS/options%5B2%5D/CHI_HANT"
+            "$DLSITE_DOMAIN${storeSegment()}/fsr/=/show_type/1/work_category/doujin/order/$encodedOrder/" +
+                "work_type_category/audio/options/CHI"
         val chineseWorks = buildString {
             append(chineseWorksBase)
             if (normalizedKeyword.isNotBlank()) {
@@ -353,11 +353,12 @@ class DLSiteScraper @Inject constructor(
             hasSubtitle = hasSubtitle,
             allAges = allAges
         )
+        val requestLocale = if (chineseTranslatedOnly) "zh_CN" else locale
         var lastEmpty = DlsiteSearchResult(items = emptyList(), lastPage = 1)
         for (u in urls) {
             Log.d("DLSiteScraper", "Searching URL: $u")
-            val doc = runInterruptible { connect(u, locale = locale).get() }
-            val parsed = parseDlsiteSearchPage(doc, locale, page)
+            val doc = runInterruptible { connect(u, locale = requestLocale).get() }
+            val parsed = parseDlsiteSearchPage(doc, requestLocale, page, chineseTranslatedOnly)
             if (parsed.items.isNotEmpty()) return@withContext parsed
             lastEmpty = parsed
         }

@@ -19,6 +19,7 @@ import com.asmr.player.data.remote.dlsite.parseDlsitePlayImageSeed
 import com.asmr.player.data.remote.scraper.DlsiteRecommendations
 import com.asmr.player.data.remote.NetworkHeaders
 import com.asmr.player.domain.model.Album
+import com.asmr.player.domain.model.CollectionAvailability
 import com.asmr.player.domain.model.Track
 import com.asmr.player.ui.nav.AlbumCoverHint
 import com.asmr.player.util.DlsiteWorkNo
@@ -240,6 +241,17 @@ internal fun resolveAlbumResourceSource(
         return AlbumResourceSource.JapaneseAsmr
     }
     return preferred ?: AlbumResourceSource.AsmrOne
+}
+
+internal fun resolveAvailableAlbumResourceSource(
+    preferred: AlbumResourceSource,
+    availability: CollectionAvailability?
+): AlbumResourceSource = when {
+    availability == null -> preferred
+    availability.hasAsmrOne && availability.hasJapaneseAsmr == true -> preferred
+    availability.hasAsmrOne -> AlbumResourceSource.AsmrOne
+    availability.hasJapaneseAsmr == true -> AlbumResourceSource.JapaneseAsmr
+    else -> preferred
 }
 
 internal fun albumDetailRequestKey(albumId: Long?, rjCode: String?): String {
