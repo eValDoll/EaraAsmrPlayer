@@ -1358,6 +1358,7 @@
     <string name="cloud_work_count">%1$d 部作品</string>
     <string name="cloud_empty">暂无作品</string>
     <string name="cloud_load_more">加载更多</string>
+    <string name="cloud_playlists">播放列表</string>
     <string name="cloud_back">返回播放列表</string>
     <string name="cloud_all">全部</string>
     <string name="cloud_private">私享</string>
