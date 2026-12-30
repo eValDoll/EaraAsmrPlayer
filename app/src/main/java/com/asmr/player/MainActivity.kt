@@ -494,11 +494,11 @@ class MainActivity : AppCompatActivity() {
                     val activeOverlaySheet = overlaySheet
                     if (activeOverlaySheet != null) {
                         key(activeOverlaySheet) {
-                            PlayerModalSheet(onDismissRequest = { overlaySheet = null }) { sheetMaxHeight ->
+                            PlayerModalSheet(onDismissRequest = { overlaySheet = null }) { sheetMaxHeight, dismiss ->
                                 when (activeOverlaySheet) {
                                     OverlaySheet.Queue -> QueueSheetContent(
                                         viewModel = playerViewModel,
-                                        onDismiss = { overlaySheet = null },
+                                        onDismiss = dismiss,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .heightIn(max = sheetMaxHeight)
@@ -506,7 +506,7 @@ class MainActivity : AppCompatActivity() {
 
                                     OverlaySheet.SleepTimer -> SleepTimerSheetContent(
                                         viewModel = playerViewModel,
-                                        onDismiss = { overlaySheet = null },
+                                        onDismiss = dismiss,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .heightIn(max = sheetMaxHeight)

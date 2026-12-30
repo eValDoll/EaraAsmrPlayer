@@ -1645,11 +1645,11 @@ fun AlbumDetailScreen(
                         onDismissRequest = { batchPlaylistItems = null },
                         color = MaterialTheme.colorScheme.background,
                         contentColor = colorScheme.textPrimary
-                    ) {
+                    ) { dismiss ->
                         PlaylistPickerScreen(
                             windowSizeClass = windowSizeClass,
                             items = items,
-                            onBack = { batchPlaylistItems = null },
+                            onBack = dismiss,
                             embeddedInDialog = true
                         )
                     }

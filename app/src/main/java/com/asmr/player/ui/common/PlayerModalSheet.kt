@@ -1,9 +1,7 @@
 package com.asmr.player.ui.common
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -15,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -30,34 +29,32 @@ internal fun PlayerModalSheet(
     onDismissRequest: () -> Unit,
     containerColor: Color = MaterialTheme.colorScheme.background,
     contentColor: Color = MaterialTheme.colorScheme.onBackground,
-    content: @Composable (maxHeight: Dp) -> Unit
+    content: @Composable (maxHeight: Dp, dismiss: () -> Unit) -> Unit
 ) {
     val configuration = LocalConfiguration.current
     val maxHeight = playerModalSheetMaxHeightDp(configuration.screenHeightDp).dp
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.32f))
-    )
-
     key(configuration.screenWidthDp, configuration.screenHeightDp) {
+        val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val dismiss = state.animatedDismiss(onDismissRequest)
         ModalBottomSheet(
+            modifier = Modifier.keepSheetBottomAttached(state),
             onDismissRequest = onDismissRequest,
             sheetMaxWidth = if (LocalTabletLayout.current.isTablet) 560.dp else 640.dp,
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            sheetState = state,
             containerColor = containerColor,
             contentColor = contentColor,
-            scrimColor = Color.Transparent,
+            scrimColor = Color.Black.copy(alpha = 0.32f),
             windowInsets = WindowInsets(0, 0, 0, 0)
         ) {
             Box(
                 modifier = Modifier
+                    .nestedScroll(SheetListScrollConnection)
                     .fillMaxWidth()
                     .heightIn(max = maxHeight)
                     .windowInsetsPadding(StableWindowInsets.navigationBars)
             ) {
-                content(maxHeight)
+                content(maxHeight, dismiss)
             }
         }
     }

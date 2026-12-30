@@ -3400,11 +3400,11 @@ fun MainContainer(
                 )
                 nowPlayingPlaylistPickerRequest?.let { request ->
                     val playlistsViewModel: PlaylistsViewModel = hiltViewModel(activityViewModelStoreOwner)
-                    RoundedTopSheet(onDismissRequest = { nowPlayingPlaylistPickerRequest = null }) {
+                    RoundedTopSheet(onDismissRequest = { nowPlayingPlaylistPickerRequest = null }) { dismiss ->
                         PlaylistPickerScreen(
                             windowSizeClass = windowSizeClass,
                             items = request.items,
-                            onBack = { nowPlayingPlaylistPickerRequest = null },
+                            onBack = dismiss,
                             embeddedInDialog = true,
                             viewModel = playlistsViewModel
                         )
@@ -3412,11 +3412,11 @@ fun MainContainer(
                 }
                 albumBatchPlaylistPickerRequest?.let { request ->
                     val playlistsViewModel: PlaylistsViewModel = hiltViewModel(activityViewModelStoreOwner)
-                    RoundedTopSheet(onDismissRequest = { albumBatchPlaylistPickerRequest = null }) {
+                    RoundedTopSheet(onDismissRequest = { albumBatchPlaylistPickerRequest = null }) { dismiss ->
                         PlaylistPickerScreen(
                             windowSizeClass = windowSizeClass,
                             items = request.items,
-                            onBack = { albumBatchPlaylistPickerRequest = null },
+                            onBack = dismiss,
                             embeddedInDialog = true,
                             viewModel = playlistsViewModel
                         )
@@ -3428,11 +3428,11 @@ fun MainContainer(
         if (!nowPlayingVisible) {
             albumBatchPlaylistPickerRequest?.let { request ->
                 val playlistsViewModel: PlaylistsViewModel = hiltViewModel(activityViewModelStoreOwner)
-                RoundedTopSheet(onDismissRequest = { albumBatchPlaylistPickerRequest = null }) {
+                RoundedTopSheet(onDismissRequest = { albumBatchPlaylistPickerRequest = null }) { dismiss ->
                     PlaylistPickerScreen(
                         windowSizeClass = windowSizeClass,
                         items = request.items,
-                        onBack = { albumBatchPlaylistPickerRequest = null },
+                        onBack = dismiss,
                         embeddedInDialog = true,
                         viewModel = playlistsViewModel
                     )

@@ -2619,7 +2619,7 @@ internal fun NowPlayingScreen(
         }
 
         if (showSliceSheet) {
-            PlayerModalSheet(onDismissRequest = dismissSliceSheet) { sheetMaxHeight ->
+            PlayerModalSheet(onDismissRequest = dismissSliceSheet) { sheetMaxHeight, _ ->
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2810,7 +2810,7 @@ internal fun NowPlayingScreen(
                     equalizerVolumeOverlayBounds = null
                 }
             }
-            PlayerModalSheet(onDismissRequest = { showEqualizer = false }) { sheetMaxHeight ->
+            PlayerModalSheet(onDismissRequest = { showEqualizer = false }) { sheetMaxHeight, _ ->
                 val scrollState = rememberScrollState()
                 Box(
                     modifier = Modifier

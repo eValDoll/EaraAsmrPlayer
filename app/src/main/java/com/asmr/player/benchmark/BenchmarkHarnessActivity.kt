@@ -29,6 +29,7 @@ import androidx.media3.common.MediaItem
 import com.asmr.player.data.repository.AlbumGroupRepository
 import com.asmr.player.data.repository.PlaylistRepository
 import com.asmr.player.ui.groups.AlbumGroupDetailContent
+import com.asmr.player.ui.common.PlayerModalSheet
 import com.asmr.player.ui.common.RoundedTopSheet
 import com.asmr.player.ui.groups.AlbumGroupPickerScreen
 import com.asmr.player.ui.groups.AlbumGroupsScreen
@@ -139,7 +140,7 @@ private fun BenchmarkHarnessRoot(
                 BenchmarkReadyContent(scenario, windowSizeClass, uiState.seedSummary, playlistRepository, albumGroupRepository)
             }
             if (scenario == BenchmarkScenario.PlaylistPicker || scenario == BenchmarkScenario.GroupPicker) {
-                RoundedTopSheet(onDismissRequest = {}, content = content)
+                RoundedTopSheet(onDismissRequest = {}) { content() }
             } else {
                 content()
             }
@@ -311,10 +312,12 @@ private fun BenchmarkScenarioScreen(
 
         BenchmarkScenario.Queue -> {
             val playerViewModel: PlayerViewModel = hiltViewModel()
-            QueueSheetContent(
-                viewModel = playerViewModel,
-                onDismiss = {}
-            )
+            PlayerModalSheet(onDismissRequest = {}) { _, dismiss ->
+                QueueSheetContent(
+                    viewModel = playerViewModel,
+                    onDismiss = dismiss
+                )
+            }
         }
 
         BenchmarkScenario.Settings -> {
