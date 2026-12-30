@@ -16,7 +16,6 @@
     <string name="ui_login_cookie_not_obtained" formatted="false">"未获取到登录 Cookie"</string>
     <string name="ui_the_work_number_changed_try_syncing_again" formatted="false">"作品编号已变更，请重试云同步"</string>
     <string name="ui_please_log_in_to_dlsite_first_requires_cookies" formatted="false">"请先登录 DLsite（需要 play.dlsite.com 的 Cookie）"</string>
-    <string name="ui_authentication_of_the_purchased_library_failed_401_please" formatted="false">"已购库鉴权失败（401），请重新登录 DLsite"</string>
     <string name="ui_failed_to_obtain_purchased_list">"获取已购列表失败（%1$s）"</string>
     <string name="ui_dlsite_play_failed_to_obtain_signature">"DLsite Play 获取签名失败（%1$s）"</string>
     <string name="ui_dlsite_play_obtains_signature_and_returns_empty" formatted="false">"DLsite Play 获取签名返回为空"</string>
@@ -80,8 +79,6 @@
     <string name="ui_muffled_sound_wrapping_feeling" formatted="false">"闷声包裹感"</string>
     <string name="ui_phone_tone" formatted="false">"电话音"</string>
     <string name="ui_narrowband_call_feeling" formatted="false">"窄带通话感"</string>
-    <string name="ui_the_certification_has_expired_please_log_in_again" formatted="false">"认证已过期，请重新登录"</string>
-    <string name="ui_access_denied" formatted="false">"访问被拒绝"</string>
     <string name="ui_the_server_is_out_of_service_please_try" formatted="false">"服务器开小差了，请稍后重试"</string>
     <string name="ui_network_connection_failed_please_check_the_network" formatted="false">"网络连接失败，请检查网络"</string>
     <string name="ui_included" formatted="false">"收录"</string>
@@ -371,9 +368,7 @@
     <string name="ui_unable_to_save_deepseek_model" formatted="false">"DeepSeek 模型保存失败"</string>
     <string name="ui_unable_to_save_translation_settings" formatted="false">"翻译配置保存失败"</string>
     <string name="ui_enter_an_api_key_first" formatted="false">"请先输入 API Key"</string>
-    <string name="ui_model_list_authentication_failed_check_your_api_key" formatted="false">"模型列表认证失败，请检查 API Key"</string>
     <string name="ui_this_service_does_not_provide_a_model_list" formatted="false">"此服务不支持模型列表，可手动输入模型"</string>
-    <string name="ui_unable_to_fetch_model_list">"模型列表拉取失败（%1$s）"</string>
     <string name="ui_invalid_model_list_format" formatted="false">"模型列表格式无效"</string>
     <string name="ui_this_service_returned_no_available_models" formatted="false">"此服务未返回可用模型"</string>
     <string name="ui_google_has_detected_abnormal_traffic_on_the_current" formatted="false">"Google 检测到当前网络异常流量，请检查代理或稍后再试"</string>
@@ -1108,10 +1103,7 @@
     <string name="ui_search_failed_please_try_again_later" formatted="false">"搜索失败，请稍后重试"</string>
     <string name="ui_connection_timed_out_please_try_again_later" formatted="false">"连接超时，请稍后重试"</string>
     <string name="ui_network_connection_failed_please_check_the_network_and" formatted="false">"网络连接失败，请检查网络后重试"</string>
-    <string name="ui_login_has_expired_please_log_in_again" formatted="false">"登录已过期，请重新登录"</string>
     <string name="ui_access_is_restricted_please_try_again_later" formatted="false">"访问受限，请稍后再试"</string>
-    <string name="ui_request_failed_please_try_again_later" formatted="false">"请求失败，请稍后重试"</string>
-    <string name="ui_access_is_restricted_or_risk_control_is_triggered" formatted="false">"访问受限或触发风控，请稍后再试"</string>
     <string name="ui_collected_works" formatted="false">"已收录作品"</string>
     <string name="ui_saving_failed_please_try_again_later" formatted="false">"保存失败，请稍后重试"</string>
     <string name="ui_page_translation" formatted="false">"页面翻译"</string>
@@ -1268,10 +1260,8 @@
     <string name="ui_failed_to_switch_download_directory" formatted="false">"切换下载目录失败"</string>
     <string name="ui_unable_to_open_system_sound_settings" formatted="false">"无法打开系统音效设置"</string>
     <string name="ui_unable_to_start_model_download" formatted="false">"无法开始模型下载"</string>
-    <string name="ui_api_key_failed_to_save" formatted="false">"API Key 保存失败"</string>
-    <string name="ui_unable_to_fetch_deepseek_model_list" formatted="false">"DeepSeek 模型列表拉取失败"</string>
+    <string name="ui_api_key_failed_to_save" formatted="false">DeepSeek API Key 保存失败</string>
     <string name="ui_api_url_changed_enter_your_api_key_again" formatted="false">"API 地址已更改，请重新输入 API Key"</string>
-    <string name="ui_unable_to_fetch_model_list_7c8fa4" formatted="false">"模型列表拉取失败"</string>
     <string name="ui_translation_settings_saved" formatted="false">"翻译配置已保存"</string>
     <string name="ui_check_for_updates_failed" formatted="false">"检查更新失败"</string>
     <string name="ui_download_file_is_invalid" formatted="false">"下载文件无效"</string>
@@ -1295,7 +1285,6 @@
     <string name="ui_asmr_one_request_failed_please_go_to_settings" formatted="false">"ASMR One 请求失败，请前往“设置 → 服务状态与代理”尝试切换镜像站点后重试"</string>
     <string name="ui_the_current_site_connection_failed_please_try_switching" formatted="false">"当前站点连接失败，请尝试切换其他站点"</string>
     <string name="ui_operation_failed_please_try_again_later" formatted="false">"操作失败，请稍后重试"</string>
-    <string name="ui_login_status_has_expired_please_log_in_again" formatted="false">"登录状态已失效，请重新登录后重试"</string>
     <string name="ui_access_is_currently_restricted_please_try_again_later" formatted="false">"当前访问受限，请稍后再试"</string>
     <string name="ui_no_relevant_content_found_please_check_and_try" formatted="false">"未找到相关内容，请检查后重试"</string>
     <string name="ui_the_request_is_too_frequent_please_try_again" formatted="false">"请求过于频繁，请稍后再试"</string>
@@ -1319,7 +1308,6 @@
     <string name="ui_player_sound_effects">音效</string>
     <string name="ui_player_sleep_timer">定时</string>
     <string name="ui_player_floating_lyrics">悬浮字幕</string>
-    <string name="ui_purchased_login_required">请先登录后再使用“已购”搜索</string>
     <string name="ui_trial_zip">试听下载 (ZIP)</string>
     <string name="ui_translation_service_name">%1$s 翻译服务</string>
     <string name="ui_http_message_action">%1$s。%2$s</string>
@@ -1407,4 +1395,15 @@
     <string name="library_busy">请在当前文件操作结束后切换</string>
     <string name="webdav_switch_failed">存储模式切换失败</string>
     <string name="nas_library">NAS 媒体库</string>
+    <string name="remote_service">远程服务</string>
+    <string name="service_error">%1$s：%2$s</string>
+    <string name="request_authentication_failed">请求未通过身份验证</string>
+    <string name="request_failed_status">请求失败（%1$d）</string>
+    <string name="dlsite_session_expired">登录状态已失效，请重新登录 DLsite</string>
+    <string name="model_key_authentication_failed">认证失败，请检查 API Key</string>
+    <string name="model_key_access_denied">访问被拒绝，请检查 API Key 权限</string>
+    <string name="model_list_error">%1$s 模型列表加载失败：%2$s</string>
+    <string name="search_source_error">%1$s 搜索失败：%2$s</string>
+    <string name="retry_later">请稍后重试</string>
+    <string name="dlsite_purchased">DLsite 已购</string>
 </resources>

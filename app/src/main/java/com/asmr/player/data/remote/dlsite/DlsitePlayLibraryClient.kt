@@ -62,7 +62,7 @@ class DlsitePlayLibraryClient @Inject constructor(
         
         if (cookie.isBlank()) {
             android.util.Log.e(TAG, "No play cookie available. Login required.")
-            throw IllegalStateException(appString(R.string.ui_please_log_in_to_dlsite_first_requires_cookies))
+            throw IllegalStateException(appString(R.string.ui_please_log_in_to_dlsite_before_using_purchased))
         }
 
         android.util.Log.d(TAG, "Fetching sales...")
@@ -138,7 +138,7 @@ class DlsitePlayLibraryClient @Inject constructor(
         requestClient.newCall(request).execute().use { resp ->
             if (!resp.isSuccessful) {
                 if (resp.code == 401) {
-                    throw IllegalStateException(appString(R.string.ui_authentication_of_the_purchased_library_failed_401_please))
+                    throw IllegalStateException(appString(R.string.dlsite_session_expired))
                 }
                 throw IllegalStateException(appString(R.string.ui_failed_to_obtain_purchased_list, resp.code))
             }
@@ -183,7 +183,7 @@ class DlsitePlayLibraryClient @Inject constructor(
             requestClient.newCall(reqBuilder.build()).execute().use { resp ->
                     if (!resp.isSuccessful) {
                         if (resp.code == 401) {
-                            throw IllegalStateException(appString(R.string.ui_authentication_of_the_purchased_library_failed_401_please))
+                            throw IllegalStateException(appString(R.string.dlsite_session_expired))
                         }
                         return@use
                     }

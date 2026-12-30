@@ -43,6 +43,7 @@ import com.asmr.player.subtitle.TranslationApiSettings
 import com.asmr.player.subtitle.CustomThinkingMode
 import com.asmr.player.subtitle.CustomReasoningEffort
 import com.asmr.player.subtitle.TranslationProvider
+import com.asmr.player.util.AppErrorMessageFormatter
 import com.asmr.player.subtitle.DeepSeekAccountRepository
 import com.asmr.player.subtitle.CustomTranslationUsageRepository
 import com.asmr.player.subtitle.TranslationModelsClient
@@ -538,37 +539,35 @@ class SettingsViewModel @Inject constructor(
         updateTranslationApi { translationApiStore.saveDeepSeekModel(model) }
     }
 
-    internal suspend fun loadDeepSeekModels(apiKey: String): List<String>? = try {
-        withContext(Dispatchers.IO) {
+    internal suspend fun loadDeepSeekModels(apiKey: String): List<String>? =
+        loadTranslationModels("DeepSeek") {
             val key = apiKey.trim().ifBlank { translationApiStore.readDeepSeekKey() }
             translationModelsClient.loadModels(DEEPSEEK_TRANSLATION_BASE_URL, key)
         }
+
+    internal suspend fun loadCustomTranslationModels(baseUrl: String, apiKey: String): List<String>? =
+        loadTranslationModels(appString(R.string.ui_custom_translation_service)) {
+            val key = apiKey.trim().ifBlank {
+                val saved = translationApiStore.readCustomConfiguration()
+                require(saved != null) { appString(R.string.ui_enter_an_api_key_first) }
+                require(translationModelsUrl(saved.baseUrl) == translationModelsUrl(baseUrl)) {
+                    appString(R.string.ui_api_url_changed_enter_your_api_key_again)
+                }
+                saved.apiKey
+            }
+            translationModelsClient.loadModels(baseUrl, key)
+        }
+
+    private suspend fun loadTranslationModels(
+        service: String,
+        load: suspend () -> List<String>
+    ): List<String>? = try {
+        withContext(Dispatchers.IO) { load() }
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: Exception) {
-        messageManager.showError(error.message ?: appString(R.string.ui_unable_to_fetch_deepseek_model_list))
+        messageManager.showError(translationModelListError(service, error))
         null
-    }
-
-    internal suspend fun loadCustomTranslationModels(baseUrl: String, apiKey: String): List<String>? {
-        return try {
-            withContext(Dispatchers.IO) {
-                val key = apiKey.trim().ifBlank {
-                    val saved = translationApiStore.readCustomConfiguration()
-                    require(saved != null) { appString(R.string.ui_enter_an_api_key_first) }
-                    require(translationModelsUrl(saved.baseUrl) == translationModelsUrl(baseUrl)) {
-                        appString(R.string.ui_api_url_changed_enter_your_api_key_again)
-                    }
-                    saved.apiKey
-                }
-                translationModelsClient.loadModels(baseUrl, key)
-            }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            messageManager.showError(error.message ?: appString(R.string.ui_unable_to_fetch_model_list_7c8fa4))
-            null
-        }
     }
 
     internal fun saveCustomTranslationApi(
@@ -768,4 +767,9 @@ class SettingsViewModel @Inject constructor(
         if (cur is AppUpdateState.Checking || cur is AppUpdateState.Downloading) return
         _updateState.value = AppUpdateState.Idle
     }
+}
+
+internal fun translationModelListError(service: String, error: Exception): String {
+    val reason = AppErrorMessageFormatter.sanitize(error.message.orEmpty(), appString(R.string.retry_later))
+    return appString(R.string.model_list_error, service, reason)
 }

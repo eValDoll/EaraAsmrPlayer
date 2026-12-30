@@ -487,8 +487,6 @@ class SearchViewModel @Inject constructor(
                 if (!cancelled) Log.e("SearchViewModel", "Search paging failed", e)
                 val msg = if (cancelled) {
                     appString(R.string.ui_search_canceled_please_try_again)
-                } else if (e is IllegalStateException) {
-                    AppErrorMessageFormatter.sanitize(e.message.orEmpty(), fallback = appString(R.string.ui_search_failed_please_try_again_later))
                 } else {
                     toUserMessage(e)
                 }
@@ -920,31 +918,22 @@ class SearchViewModel @Inject constructor(
     }
 
     private fun toUserMessage(e: Throwable): String {
-        val raw = e.message.orEmpty()
-        if (raw.contains("请先登录")) return appString(R.string.ui_purchased_login_required)
-        return when (e) {
+        val source = when {
+            purchasedOnly -> appString(R.string.dlsite_purchased)
+            !collectedOnly -> "DLsite"
+            CollectedSearchSource.fromName(collectedSourceName) == CollectedSearchSource.JapaneseAsmr ->
+                "Japanese ASMR"
+            else -> "ASMR One"
+        }
+        val reason = when (e) {
+            is HttpException -> AppErrorMessageFormatter.httpFailureReason(e.code())
+            is HttpStatusException -> AppErrorMessageFormatter.httpFailureReason(e.statusCode)
             is SocketTimeoutException -> appString(R.string.ui_connection_timed_out_please_try_again_later)
             is IOException -> appString(R.string.ui_network_connection_failed_please_check_the_network_and)
-            is HttpException -> {
-                val code = e.code()
-                when {
-                    code == 401 -> appString(R.string.ui_login_has_expired_please_log_in_again)
-                    code == 403 -> appString(R.string.ui_access_is_restricted_please_try_again_later)
-                    code in 500..599 -> appString(R.string.ui_the_server_is_out_of_service_please_try)
-                    else -> appString(R.string.ui_request_failed_please_try_again_later)
-                }
-            }
-
-            is HttpStatusException -> {
-                when (e.statusCode) {
-                    403, 429 -> appString(R.string.ui_access_is_restricted_or_risk_control_is_triggered)
-                    in 500..599 -> appString(R.string.ui_the_server_is_out_of_service_please_try)
-                    else -> appString(R.string.ui_request_failed_please_try_again_later)
-                }
-            }
-
-            else -> appString(R.string.ui_search_failed_please_try_again_later)
+            is IllegalStateException -> AppErrorMessageFormatter.sanitize(e.message.orEmpty(), appString(R.string.retry_later))
+            else -> appString(R.string.retry_later)
         }
+        return appString(R.string.search_source_error, source, reason)
     }
 
     private fun extractAsmrOneWorkNo(album: Album): String? {

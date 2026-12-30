@@ -7,6 +7,8 @@ val ASMR_ONE_SITE_FAILURE_MESSAGE: String get() = appString(R.string.ui_asmr_one
 val ASMR_ONE_SITE_TEST_FAILURE_MESSAGE: String get() = appString(R.string.ui_the_current_site_connection_failed_please_try_switching)
 
 object AppErrorMessageFormatter {
+    private val serviceTerms = Regex("""DLsite Play|DLsite|ASMR One|Japanese ASMR|Eara|DeepSeek|HTTPS?|API Key|API|Token""")
+    private val httpStatus = Regex("""(?i)(?:\bHTTP(?:/[\d.]+)?\s+|\b(?:status|code)\s*[:=]?\s*|^)(\d{3})\b""")
     private val whitespaceRegex = Regex("""\s+""")
     private val workNoSampleRegex = Regex("""[（(]\s*如\s*(?:RJ|BJ|VJ)\d{6,}\s*[)）]""", RegexOption.IGNORE_CASE)
     private val userFacingSubtitleErrorPrefixes = listOf(
@@ -44,17 +46,13 @@ object AppErrorMessageFormatter {
         if (normalized.isBlank()) return fallback
 
         explicitMessage(normalized)?.let { return it }
+        if (!hasTechnicalDetails(normalized)) return normalized
         knownTechnicalMessage(normalized)?.let { return it }
 
-        if (hasTechnicalDetails(normalized)) {
-            messagePrefix(normalized)?.let { prefix ->
-                friendlyPrefixMessage(prefix)?.let { return it }
-            }
-            inferCategory(normalized)?.let { return it }
-            return fallback
+        messagePrefix(normalized)?.let { prefix ->
+            friendlyPrefixMessage(prefix)?.let { return it }
         }
-
-        return normalized
+        return inferCategory(normalized) ?: fallback
     }
 
     private fun explicitMessage(message: String): String? {
@@ -71,17 +69,22 @@ object AppErrorMessageFormatter {
         }
     }
 
+    internal fun httpFailureReason(status: Int): String = when (status) {
+        401 -> appString(R.string.request_authentication_failed)
+        403 -> appString(R.string.ui_access_is_currently_restricted_please_try_again_later)
+        404 -> appString(R.string.ui_no_relevant_content_found_please_check_and_try)
+        429 -> appString(R.string.ui_the_request_is_too_frequent_please_try_again)
+        in 500..599 -> appString(R.string.ui_the_server_is_out_of_service_please_try)
+        else -> appString(R.string.request_failed_status, status)
+    }
+
     private fun knownTechnicalMessage(message: String): String? {
+        httpStatus.find(message)?.let { return httpFailureReason(it.groupValues[1].toInt()) }
         val lower = message.lowercase()
         return when {
-            "401" in lower || "认证" in message || "登录" in message && ("失败" in message || "过期" in message) ->
-                appString(R.string.ui_login_status_has_expired_please_log_in_again)
-            "403" in lower || "访问被拒绝" in message -> appString(R.string.ui_access_is_currently_restricted_please_try_again_later)
-            "404" in lower || "not found" in lower -> appString(R.string.ui_no_relevant_content_found_please_check_and_try)
-            "429" in lower -> appString(R.string.ui_the_request_is_too_frequent_please_try_again)
-            "500" in lower || "502" in lower || "503" in lower || "504" in lower -> appString(R.string.ui_the_server_is_out_of_service_please_try)
+            "not found" in lower -> httpFailureReason(404)
             "timeout" in lower || "timed out" in lower -> appString(R.string.ui_request_timed_out_please_try_again_later)
-            "unknownhost" in lower || "network" in lower || "ioexception" in lower || "网络" in message ->
+            "unknownhost" in lower || "ioexception" in lower || "network is unreachable" in lower ->
                 appString(R.string.ui_network_connection_failed_please_check_the_network_and)
             else -> null
         }
@@ -135,6 +138,7 @@ object AppErrorMessageFormatter {
                 it.isLetterOrDigit() || it.isWhitespace() || it in ".,!?;:'’\"()-/"
             }) return true
         val stripped = message
+            .replace(serviceTerms, "")
             .replace(Regex("""[，。！？；：“”‘’（）()、/\\\-+*#@]"""), "")
             .replace(Regex("""\d+"""), "")
             .trim()
