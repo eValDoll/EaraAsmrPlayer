@@ -1400,9 +1400,9 @@
     <string name="request_authentication_failed">Request authentication failed.</string>
     <string name="request_failed_status">Request failed (%1$d).</string>
     <string name="dlsite_session_expired">Your DLsite session expired. Sign in to DLsite again.</string>
-    <string name="model_key_authentication_failed">Authentication failed. Check your API key.</string>
-    <string name="model_key_access_denied">Access denied. Check your API key permissions.</string>
-    <string name="model_list_error">Unable to load the model list for %1$s: %2$s</string>
+    <string name="model_key_authentication_failed">API key rejected.</string>
+    <string name="model_key_access_denied">Access denied. Check key permissions.</string>
+    <string name="model_list_error">%1$s models: %2$s</string>
     <string name="search_source_error">%1$s search failed: %2$s</string>
     <string name="retry_later">Try again later.</string>
     <string name="dlsite_purchased">DLsite purchases</string>
