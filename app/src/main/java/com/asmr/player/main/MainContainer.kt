@@ -105,7 +105,7 @@ import com.asmr.player.ui.hotlistening.HotListeningViewModel
 import com.asmr.player.hotlistening.ListeningTracker
 import com.asmr.player.ui.groups.AlbumGroupsViewModel
 import com.asmr.player.ui.playlists.PlaylistDetailScreen
-import com.asmr.player.ui.playlists.PlaylistPickerScreen
+import com.asmr.player.ui.playlists.PlaylistPickerSheet
 import com.asmr.player.ui.playlists.PlaylistsScreen
 import com.asmr.player.ui.playlists.PlaylistsViewModel
 import com.asmr.player.ui.playlists.SystemPlaylistScreen
@@ -234,14 +234,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.asmr.player.playback.AppVolume
-
-internal data class PlaylistPickerRequest(
-    val items: List<MediaItem>
-)
-
-internal data class BatchPlaylistPickerRequest(
-    val items: List<MediaItem>
-)
 
 private const val SecondaryPageEnterDurationMs = 440
 private const val SecondaryPageExitDurationMs = 420
@@ -1154,8 +1146,7 @@ fun MainContainer(
     var nowPlayingBackdropExitDurationMs by rememberSaveable {
         mutableIntStateOf(NowPlayingMotionSpec.totalExitDurationMs(NowPlayingMotionLayout.PORTRAIT))
     }
-    var nowPlayingPlaylistPickerRequest by remember { mutableStateOf<PlaylistPickerRequest?>(null) }
-    var albumBatchPlaylistPickerRequest by remember { mutableStateOf<BatchPlaylistPickerRequest?>(null) }
+    var playlistPickerItem by remember { mutableStateOf<MediaItem?>(null) }
     var libraryGroupPickerAlbumId by remember { mutableStateOf<Long?>(null) }
     val hideStatusBarForImmersivePage = shouldHideStatusBarForImmersivePage(
         currentRoute = currentRoute
@@ -1171,8 +1162,7 @@ fun MainContainer(
         nowPlayingVisible = true
     }
     val finalizeNowPlayingClose: () -> Unit = {
-        nowPlayingPlaylistPickerRequest = null
-        albumBatchPlaylistPickerRequest = null
+        playlistPickerItem = null
         nowPlayingBackdropActive = false
         nowPlayingPortraitExitPending = false
         nowPlayingRouteExitFinished = false
@@ -2247,7 +2237,7 @@ fun MainContainer(
                                                     }
                                                 },
                                                 onOpenPlaylistPicker = { item ->
-                                                    albumBatchPlaylistPickerRequest = BatchPlaylistPickerRequest(listOf(item))
+                                                    playlistPickerItem = item
                                                 },
                                                 onOpenGroupPicker = { albumId ->
                                                     libraryGroupPickerAlbumId = albumId
@@ -2807,7 +2797,7 @@ fun MainContainer(
                                 playlistsViewModel.addItemsToFavoritesInBackground(items)
                             },
                             onOpenPlaylistPicker = { item ->
-                                albumBatchPlaylistPickerRequest = BatchPlaylistPickerRequest(listOf(item))
+                                playlistPickerItem = item
                             },
                             onOpenDlsiteLogin = { navController.navigateSingleTop("dlsite_login") },
                             onOpenAlbumByRj = { targetRj, work ->
@@ -2898,7 +2888,7 @@ fun MainContainer(
                                 playlistsViewModel.addItemsToFavoritesInBackground(items)
                             },
                             onOpenPlaylistPicker = { item ->
-                                albumBatchPlaylistPickerRequest = BatchPlaylistPickerRequest(listOf(item))
+                                playlistPickerItem = item
                             },
                             onOpenDlsiteLogin = { navController.navigateSingleTop("dlsite_login") },
                             onOpenAlbumByRj = { targetRj, work ->
@@ -2971,7 +2961,7 @@ fun MainContainer(
                                 playerViewModel.addTrackToQueue(album, track)
                             },
                             onOpenPlaylistPicker = { item ->
-                                albumBatchPlaylistPickerRequest = BatchPlaylistPickerRequest(listOf(item))
+                                playlistPickerItem = item
                             },
                             onOpenDlsiteLogin = { navController.navigateSingleTop("dlsite_login") },
                             onOpenAlbumByRj = { targetRj, work ->
@@ -3363,7 +3353,7 @@ fun MainContainer(
                     onShowSleepTimer = onShowSleepTimer,
                     floatingLyricsControl = floatingLyricsControl,
                     onOpenPlaylistPicker = { item ->
-                        nowPlayingPlaylistPickerRequest = PlaylistPickerRequest(items = listOf(item))
+                        playlistPickerItem = item
                     },
                     onOpenAlbumDetail = { target ->
                         val entry = navController.currentBackStackEntry
@@ -3406,46 +3396,16 @@ fun MainContainer(
                     sharedArtworkAlignment = sharedPlayerBackdropAlignment,
                     sharedCoverDragPreviewState = sharedCoverDragPreviewState
                 )
-                nowPlayingPlaylistPickerRequest?.let { request ->
-                    val playlistsViewModel: PlaylistsViewModel = hiltViewModel(activityViewModelStoreOwner)
-                    RoundedTopSheet(onDismissRequest = { nowPlayingPlaylistPickerRequest = null }) {
-                        PlaylistPickerScreen(
-                            windowSizeClass = windowSizeClass,
-                            items = request.items,
-                            onBack = { nowPlayingPlaylistPickerRequest = null },
-                            embeddedInDialog = true,
-                            viewModel = playlistsViewModel
-                        )
-                    }
-                }
-                albumBatchPlaylistPickerRequest?.let { request ->
-                    val playlistsViewModel: PlaylistsViewModel = hiltViewModel(activityViewModelStoreOwner)
-                    RoundedTopSheet(onDismissRequest = { albumBatchPlaylistPickerRequest = null }) {
-                        PlaylistPickerScreen(
-                            windowSizeClass = windowSizeClass,
-                            items = request.items,
-                            onBack = { albumBatchPlaylistPickerRequest = null },
-                            embeddedInDialog = true,
-                            viewModel = playlistsViewModel
-                        )
-                    }
-                }
             }
         }
 
-        if (!nowPlayingVisible) {
-            albumBatchPlaylistPickerRequest?.let { request ->
-                val playlistsViewModel: PlaylistsViewModel = hiltViewModel(activityViewModelStoreOwner)
-                RoundedTopSheet(onDismissRequest = { albumBatchPlaylistPickerRequest = null }) {
-                    PlaylistPickerScreen(
-                        windowSizeClass = windowSizeClass,
-                        items = request.items,
-                        onBack = { albumBatchPlaylistPickerRequest = null },
-                        embeddedInDialog = true,
-                        viewModel = playlistsViewModel
-                    )
-                }
-            }
+        playlistPickerItem?.let { item ->
+            PlaylistPickerSheet(
+                windowSizeClass = windowSizeClass,
+                items = listOf(item),
+                onDismissRequest = { playlistPickerItem = null },
+                viewModel = hiltViewModel(activityViewModelStoreOwner)
+            )
         }
 
         libraryGroupPickerAlbumId?.let { albumId ->

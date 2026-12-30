@@ -968,7 +968,7 @@
     <string name="ui_set_as_current" formatted="false">"设为当前"</string>
     <string name="ui_set_to_0" formatted="false">"设为 0"</string>
     <string name="ui_set_to_end" formatted="false">"设为末尾"</string>
-    <string name="ui_manually_bind_lyrics" formatted="false">"手动绑定歌词"</string>
+    <string name="ui_replace_lyrics" formatted="false">"替换歌词"</string>
     <string name="ui_add_lyrics" formatted="false">"添加歌词"</string>
     <string name="ui_play_queue_animation_only_belongs_to_tablet_horizontal" formatted="false">"播放队列动效只属于平板横屏布局"</string>
     <string name="ui_audio_spectrum_animation_only_belongs_to_horizontal_screen" formatted="false">"音频频谱动效只属于横屏布局"</string>

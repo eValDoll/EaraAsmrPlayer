@@ -27,7 +27,6 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -85,12 +84,11 @@ internal fun PlayerSurfaceHeader(
     title: String,
     isLandscape: Boolean,
     onNavigateUp: () -> Unit,
-    onManualBindLyrics: (() -> Unit)? = null,
     navigationEnabled: Boolean,
     showTitle: Boolean = true,
     showDivider: Boolean = true,
     modifier: Modifier = Modifier,
-    trailingActions: @Composable () -> Unit = {}
+    trailingActions: @Composable () -> Unit
 ) {
     val colorScheme = AsmrTheme.colorScheme
     val headerShadow = remember(colorScheme.isDark) {
@@ -134,19 +132,7 @@ internal fun PlayerSurfaceHeader(
         } else {
             Spacer(modifier = Modifier.weight(1f))
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (onManualBindLyrics != null) {
-                IconButton(onClick = onManualBindLyrics) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_manual_subtitle_import),
-                        contentDescription = appString(R.string.ui_manually_bind_lyrics),
-                        modifier = Modifier.size(if (isLandscape) 20.dp else 22.dp),
-                        tint = colorScheme.onSurface
-                    )
-                }
-            }
-            trailingActions()
-        }
+        trailingActions()
         }
         if (showDivider) {
             HorizontalDivider(

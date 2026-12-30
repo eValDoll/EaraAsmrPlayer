@@ -46,7 +46,11 @@ import com.asmr.player.data.settings.NowPlayingHomeLayoutMode
 import com.asmr.player.data.settings.NowPlayingLyricsSettings
 import com.asmr.player.util.MessageManager
 import com.asmr.player.ui.common.NonTouchableAppMessageOverlay
+import com.asmr.player.ui.common.LocalPlayerSheetBackdrop
+import com.asmr.player.ui.common.PlayerListSheet
 import com.asmr.player.ui.common.PlayerModalSheet
+import com.asmr.player.ui.common.PlayerSheetBackdrop
+import com.asmr.player.ui.common.playerSheetBackdrop
 import com.asmr.player.ui.common.VisibleAppMessage
 import com.asmr.player.ui.common.LocalVisibleAppMessages
 import com.asmr.player.ui.theme.HuePalette
@@ -445,7 +449,11 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
-            CompositionLocalProvider(LocalThemeTransitionTrigger provides themeTransitionTrigger) {
+            val sheetBackdrop = remember { PlayerSheetBackdrop() }
+            CompositionLocalProvider(
+                LocalThemeTransitionTrigger provides themeTransitionTrigger,
+                LocalPlayerSheetBackdrop provides sheetBackdrop
+            ) {
             AsmrPlayerTheme(mode = mode, hue = globalHue) {
                 var showSplash by rememberSaveable { mutableStateOf(true) }
                 var contentReady by remember { mutableStateOf(false) }
@@ -453,6 +461,7 @@ class MainActivity : AppCompatActivity() {
                     backgroundColor = AsmrTheme.colorScheme.background,
                     modifier = Modifier
                         .fillMaxSize()
+                        .playerSheetBackdrop(sheetBackdrop)
                         .calmVerticalFling()
                 ) {
                     val visibleMessagesSnapshot = visibleMessages.toList()
@@ -491,29 +500,18 @@ class MainActivity : AppCompatActivity() {
                         )
                     }
                     
-                    val activeOverlaySheet = overlaySheet
-                    if (activeOverlaySheet != null) {
-                        key(activeOverlaySheet) {
-                            PlayerModalSheet(onDismissRequest = { overlaySheet = null }) { sheetMaxHeight ->
-                                when (activeOverlaySheet) {
-                                    OverlaySheet.Queue -> QueueSheetContent(
-                                        viewModel = playerViewModel,
-                                        onDismiss = { overlaySheet = null },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(max = sheetMaxHeight)
-                                    )
-
-                                    OverlaySheet.SleepTimer -> SleepTimerSheetContent(
-                                        viewModel = playerViewModel,
-                                        onDismiss = { overlaySheet = null },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(max = sheetMaxHeight)
-                                    )
-                                }
-                            }
+                    when (overlaySheet) {
+                        OverlaySheet.Queue -> PlayerListSheet(onDismissRequest = { overlaySheet = null }) { dismiss ->
+                            QueueSheetContent(viewModel = playerViewModel, onDismiss = dismiss)
                         }
+                        OverlaySheet.SleepTimer -> PlayerModalSheet(onDismissRequest = { overlaySheet = null }) { maxHeight, dismiss ->
+                            SleepTimerSheetContent(
+                                viewModel = playerViewModel,
+                                onDismiss = dismiss,
+                                modifier = Modifier.fillMaxWidth().heightIn(max = maxHeight)
+                            )
+                        }
+                        null -> Unit
                     }
 
                     themeTransition?.let { request ->

@@ -30,10 +30,15 @@ internal fun EdgeToEdgeFullHeightSheet(
 ) {
     val tablet = LocalTabletLayout.current.isTablet
     val maxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.9f
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
-        modifier = (if (tablet) Modifier.heightIn(max = maxHeight) else Modifier).then(modifier).imePadding(),
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        modifier = Modifier
+            .keepSheetBottomAttached(state)
+            .then(if (tablet) Modifier.heightIn(max = maxHeight) else Modifier)
+            .then(modifier)
+            .imePadding(),
+        sheetState = state,
         sheetMaxWidth = if (tablet) 560.dp else Dp.Unspecified,
         shape = shape,
         containerColor = containerColor,

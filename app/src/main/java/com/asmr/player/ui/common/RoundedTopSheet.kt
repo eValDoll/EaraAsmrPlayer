@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -30,6 +31,7 @@ internal fun RoundedTopSheet(
     ) {
         Box(
             modifier = Modifier
+                .nestedScroll(SheetListScrollConnection)
                 .fillMaxSize()
                 .padding(top = 12.dp)
                 .windowInsetsPadding(StableWindowInsets.navigationBars)

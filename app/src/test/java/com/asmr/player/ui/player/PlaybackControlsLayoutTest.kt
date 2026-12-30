@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.platform.testTag
@@ -130,28 +131,49 @@ class PlaybackControlsLayoutTest {
         val selectedActions = mutableListOf<String>()
         val floatingLyrics = mutableStateOf(false)
         val sliceMode = mutableStateOf(false)
-        val labels = listOf("音效", "切片播放", "标签", "悬浮字幕")
+        val labels = listOf("音效", "切片播放", "标签", "替换歌词", "悬浮字幕")
         composeRule.setContent {
             AsmrPlayerTheme {
                 Row {
-                    PlayerSleepTimerAction(onClick = { selectedActions += "定时" })
-                    PlayerMoreActions(
-                        onShowEqualizer = { selectedActions += "音效" },
-                        onToggleSliceMode = {
-                            sliceMode.value = !sliceMode.value
-                            selectedActions += "切片播放"
-                        },
-                        sliceModeEnabled = sliceMode.value,
-                        onManageTags = { selectedActions += "标签" },
-                        floatingLyricsControl = FloatingLyricsControl(floatingLyrics.value) { enabled ->
-                            floatingLyrics.value = enabled
-                            selectedActions += "悬浮字幕"
+                    PlaybackActionButtons(
+                        isFavorite = false,
+                        onToggleFavorite = {},
+                        onShowPlaylistPicker = {},
+                        onShowQueue = {},
+                        onShowSleepTimer = { selectedActions += "定时" },
+                        actionButtonSize = 48.dp,
+                        actionIconSize = 24.dp,
+                        contentColor = Color.White,
+                        moreActions = { buttonSize, iconSize, iconColor ->
+                            PlayerMoreActions(
+                                buttonSize = buttonSize,
+                                iconSize = iconSize,
+                                iconColor = iconColor,
+                                onReplaceLyrics = { selectedActions += "替换歌词" },
+                                onShowEqualizer = { selectedActions += "音效" },
+                                onToggleSliceMode = {
+                                    sliceMode.value = !sliceMode.value
+                                    selectedActions += "切片播放"
+                                },
+                                sliceModeEnabled = sliceMode.value,
+                                onManageTags = { selectedActions += "标签" },
+                                floatingLyricsControl = FloatingLyricsControl(floatingLyrics.value) { enabled ->
+                                    floatingLyrics.value = enabled
+                                    selectedActions += "悬浮字幕"
+                                }
+                            )
                         }
                     )
                 }
             }
         }
 
+        val actions = listOf("收藏", "添加到播放列表", "当前播放队列", "定时", "更多操作")
+        val bounds = actions.map {
+            composeRule.onNodeWithContentDescription(it).assertIsDisplayed().getUnclippedBoundsInRoot()
+        }
+        assertTrue(bounds.zipWithNext().all { (left, right) -> left.right <= right.left })
+        composeRule.onNodeWithContentDescription("专辑详情").assertDoesNotExist()
         labels.forEach { selected ->
             composeRule.onNodeWithContentDescription("更多操作").performClick()
             labels.forEach { composeRule.onNodeWithText(it).assertIsDisplayed() }
@@ -181,7 +203,8 @@ class PlaybackControlsLayoutTest {
                 AsmrPlayerTheme {
                     Box(Modifier.width(320.dp), contentAlignment = Alignment.TopEnd) {
                         PlayerMoreActions(
-                            onShowEqualizer = {},
+                            onReplaceLyrics = {},
+                        onShowEqualizer = {},
                             onToggleSliceMode = {},
                             sliceModeEnabled = true,
                             onManageTags = {},
@@ -192,7 +215,7 @@ class PlaybackControlsLayoutTest {
             }
 
             composeRule.onNodeWithContentDescription("More actions").performClick()
-            for (label in listOf("Sound effects", "Slice play", "Tag", "Floating subtitles")) {
+            for (label in listOf("Sound effects", "Slice play", "Tag", "Replace lyrics", "Floating subtitles")) {
                 val layouts = mutableListOf<TextLayoutResult>()
                 composeRule.onNodeWithText(label, useUnmergedTree = true)
                     .assertIsDisplayed()

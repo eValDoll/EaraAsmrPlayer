@@ -69,7 +69,7 @@ internal fun PlaybackControls(
     viewModel: PlayerViewModel,
     onShowPlaylistPicker: () -> Unit,
     onShowQueue: () -> Unit,
-    onOpenAlbumDetail: (() -> Unit)?,
+    moreActions: @Composable (Dp, Dp, Color) -> Unit,
     onShowSleepTimer: () -> Unit,
     modifier: Modifier = Modifier,
     bottomPadding: Dp = 0.dp,
@@ -136,7 +136,7 @@ internal fun PlaybackControls(
         modifier = modifier.padding(bottom = bottomPadding),
         landscapeControls = landscapeControls,
         compactLayout = compactLayout,
-        actionButtonCount = if (onOpenAlbumDetail == null) 4 else 5,
+        actionButtonCount = 5,
         actionButtonSize = actionButtonSize,
         coreButtonSize = coreButtonSize,
         playButtonSize = playButtonSize,
@@ -145,10 +145,10 @@ internal fun PlaybackControls(
         actions = { fittedActionButtonSize ->
             PlaybackActionButtons(
                 isFavorite = isFavorite,
-                viewModel = viewModel,
+                onToggleFavorite = viewModel::toggleFavorite,
                 onShowPlaylistPicker = onShowPlaylistPicker,
                 onShowQueue = onShowQueue,
-                onOpenAlbumDetail = onOpenAlbumDetail,
+                moreActions = moreActions,
                 onShowSleepTimer = onShowSleepTimer,
                 actionButtonSize = fittedActionButtonSize,
                 actionIconSize = actionIconSize,
@@ -296,19 +296,19 @@ internal fun phoneLandscapeCoreButtonSpacing(
 }
 
 @Composable
-private fun PlaybackActionButtons(
+internal fun PlaybackActionButtons(
     isFavorite: Boolean,
-    viewModel: PlayerViewModel,
+    onToggleFavorite: () -> Unit,
     onShowPlaylistPicker: () -> Unit,
     onShowQueue: () -> Unit,
-    onOpenAlbumDetail: (() -> Unit)?,
+    moreActions: @Composable (Dp, Dp, Color) -> Unit,
     onShowSleepTimer: () -> Unit,
     actionButtonSize: Dp,
     actionIconSize: Dp,
     contentColor: Color
 ) {
     IconButton(
-        onClick = { viewModel.toggleFavorite() },
+        onClick = onToggleFavorite,
         modifier = Modifier.size(actionButtonSize),
         colors = IconButtonDefaults.iconButtonColors(contentColor = contentColor)
     ) {
@@ -318,21 +318,6 @@ private fun PlaybackActionButtons(
             tint = if (isFavorite) Color.Red else contentColor.copy(alpha = 0.8f),
             modifier = Modifier.size(actionIconSize)
         )
-    }
-
-    if (onOpenAlbumDetail != null) {
-        IconButton(
-            onClick = onOpenAlbumDetail,
-            modifier = Modifier.size(actionButtonSize),
-            colors = IconButtonDefaults.iconButtonColors(contentColor = contentColor)
-        ) {
-            Icon(
-                Icons.Outlined.LibraryMusic,
-                contentDescription = appString(R.string.ui_album_details),
-                tint = contentColor.copy(alpha = 0.8f),
-                modifier = Modifier.size(actionIconSize)
-            )
-        }
     }
 
     IconButton(
@@ -355,39 +340,26 @@ private fun PlaybackActionButtons(
     ) {
         Icon(
             imageVector = Icons.Rounded.FormatListNumbered,
-            contentDescription = appString(R.string.ui_play_queue),
+            contentDescription = appString(R.string.ui_current_play_queue),
             tint = contentColor.copy(alpha = 0.8f),
             modifier = Modifier.size(actionIconSize)
         )
     }
 
-    PlayerSleepTimerAction(
-        onClick = onShowSleepTimer,
-        buttonSize = actionButtonSize,
-        iconSize = actionIconSize,
-        iconColor = contentColor
-    )
-}
-
-@Composable
-internal fun PlayerSleepTimerAction(
-    onClick: () -> Unit,
-    buttonSize: Dp = 48.dp,
-    iconSize: Dp = 24.dp,
-    iconColor: Color = AsmrTheme.colorScheme.onSurface
-) {
     IconButton(
-        onClick = onClick,
-        modifier = Modifier.size(buttonSize),
-        colors = IconButtonDefaults.iconButtonColors(contentColor = iconColor)
+        onClick = onShowSleepTimer,
+        modifier = Modifier.size(actionButtonSize),
+        colors = IconButtonDefaults.iconButtonColors(contentColor = contentColor)
     ) {
         Icon(
             Icons.Rounded.Timer,
             contentDescription = appString(R.string.ui_player_sleep_timer),
-            tint = iconColor.copy(alpha = 0.8f),
-            modifier = Modifier.size(iconSize)
+            tint = contentColor.copy(alpha = 0.8f),
+            modifier = Modifier.size(actionIconSize)
         )
     }
+
+    moreActions(actionButtonSize, actionIconSize, contentColor)
 }
 
 @Composable
@@ -397,6 +369,10 @@ internal fun PlayerMoreActions(
     sliceModeEnabled: Boolean,
     onManageTags: () -> Unit,
     floatingLyricsControl: FloatingLyricsControl,
+    onReplaceLyrics: (() -> Unit)?,
+    buttonSize: Dp = 48.dp,
+    iconSize: Dp = 24.dp,
+    iconColor: Color = AsmrTheme.colorScheme.onSurface,
     accentColor: Color = AsmrTheme.colorScheme.primaryStrong
 ) {
     val colors = AsmrTheme.colorScheme
@@ -413,12 +389,12 @@ internal fun PlayerMoreActions(
     }
     var expanded by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { expanded = !expanded }) {
+        IconButton(onClick = { expanded = !expanded }, modifier = Modifier.size(buttonSize)) {
             Icon(
                 Icons.Rounded.MoreHoriz,
                 contentDescription = appString(R.string.ui_more_actions),
-                tint = colors.onSurface.copy(alpha = if (expanded) 1f else 0.8f),
-                modifier = Modifier.size(24.dp)
+                tint = iconColor.copy(alpha = if (expanded) 1f else 0.8f),
+                modifier = Modifier.size(iconSize)
             )
         }
         if (expanded) {
@@ -465,6 +441,16 @@ internal fun PlayerMoreActions(
                         ) {
                             expanded = false
                             onManageTags()
+                        }
+                        if (onReplaceLyrics != null) {
+                            PlayerMoreAction(
+                                painterResource(R.drawable.ic_manual_subtitle_import),
+                                appString(R.string.ui_replace_lyrics),
+                                itemIconColor
+                            ) {
+                                expanded = false
+                                onReplaceLyrics()
+                            }
                         }
                         PlayerMoreAction(
                             icon = rememberVectorPainter(Icons.Rounded.Subtitles),

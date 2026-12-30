@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -1491,6 +1492,20 @@ internal fun NowPlayingScreen(
         metadata?.title?.toString().orEmpty().ifBlank { appString(R.string.ui_lyrics) }
     }
 
+    val moreActions: @Composable (Dp, Dp, Color) -> Unit = { buttonSize, iconSize, iconColor ->
+        PlayerMoreActions(
+            onShowEqualizer = showEqualizerAction,
+            onToggleSliceMode = viewModel::toggleSliceMode,
+            sliceModeEnabled = sliceUiState.sliceModeEnabled,
+            onManageTags = manageTagsAction,
+            floatingLyricsControl = floatingLyricsControl,
+            onReplaceLyrics = openManualLyricsAction,
+            accentColor = accentColor,
+            buttonSize = buttonSize,
+            iconSize = iconSize,
+            iconColor = iconColor
+        )
+    }
     val sharedHeaderTitle = if (surfaceMode == NowPlayingSurfaceMode.LYRICS) {
         lyricsHeaderTitle
     } else {
@@ -1611,22 +1626,21 @@ internal fun NowPlayingScreen(
                 title = sharedHeaderTitle,
                 isLandscape = isLandscape,
                 onNavigateUp = handleNavigateUp,
-                onManualBindLyrics = if (surfaceMode == NowPlayingSurfaceMode.LYRICS) openManualLyricsAction else null,
                 navigationEnabled = !pendingRouteExit,
                 showTitle = showSharedHeaderTitle,
                 showDivider = !(isLandscape && surfaceMode == NowPlayingSurfaceMode.PLAYER),
                 trailingActions = {
                     if (surfaceMode == NowPlayingSurfaceMode.LYRICS) {
-                        PlayerSleepTimerAction(onClick = onShowSleepTimer)
+                        moreActions(48.dp, 24.dp, playerContentColors.onSurface)
+                    } else if (openAlbumAction != null) {
+                        IconButton(onClick = openAlbumAction) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.OpenInNew,
+                                contentDescription = appString(R.string.ui_album_details),
+                                tint = playerContentColors.onSurface
+                            )
+                        }
                     }
-                    PlayerMoreActions(
-                        onShowEqualizer = showEqualizerAction,
-                        onToggleSliceMode = viewModel::toggleSliceMode,
-                        sliceModeEnabled = sliceUiState.sliceModeEnabled,
-                        onManageTags = manageTagsAction,
-                        floatingLyricsControl = floatingLyricsControl,
-                        accentColor = accentColor
-                    )
                 },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1853,7 +1867,7 @@ internal fun NowPlayingScreen(
                                 onOpenPlaylistPicker(current)
                             },
                             onShowQueue = onShowQueue,
-                            onOpenAlbumDetail = openAlbumAction,
+                            moreActions = moreActions,
                             onShowSleepTimer = onShowSleepTimer,
                             modifier = Modifier.heightIn(min = landscapeLayoutMetrics.controlsHeight),
                             landscapeControls = true,
@@ -2030,7 +2044,7 @@ internal fun NowPlayingScreen(
                             onOpenPlaylistPicker(current)
                         },
                         onShowQueue = onShowQueue,
-                        onOpenAlbumDetail = openAlbumAction,
+                        moreActions = moreActions,
                         onShowSleepTimer = onShowSleepTimer,
                         modifier = Modifier.heightIn(min = landscapeLayoutMetrics.controlsHeight),
                         landscapeControls = true,
@@ -2518,7 +2532,7 @@ internal fun NowPlayingScreen(
                                 onOpenPlaylistPicker(current)
                             },
                             onShowQueue = onShowQueue,
-                            onOpenAlbumDetail = openAlbumAction,
+                            moreActions = moreActions,
                             onShowSleepTimer = onShowSleepTimer,
                             modifier = Modifier.padding(horizontal = portraitContentHorizontalPadding),
                             actionRowModifier = actionRowMotion,
@@ -2605,7 +2619,7 @@ internal fun NowPlayingScreen(
         }
 
         if (showSliceSheet) {
-            PlayerModalSheet(onDismissRequest = dismissSliceSheet) { sheetMaxHeight ->
+            PlayerModalSheet(onDismissRequest = dismissSliceSheet) { sheetMaxHeight, _ ->
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2796,7 +2810,7 @@ internal fun NowPlayingScreen(
                     equalizerVolumeOverlayBounds = null
                 }
             }
-            PlayerModalSheet(onDismissRequest = { showEqualizer = false }) { sheetMaxHeight ->
+            PlayerModalSheet(onDismissRequest = { showEqualizer = false }) { sheetMaxHeight, _ ->
                 val scrollState = rememberScrollState()
                 Box(
                     modifier = Modifier

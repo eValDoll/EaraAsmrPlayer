@@ -154,7 +154,7 @@ import com.asmr.player.ui.common.consumeTapThrough
 import com.asmr.player.ui.groups.AlbumGroupsViewModel
 import com.asmr.player.ui.common.RoundedTopSheet
 import com.asmr.player.ui.groups.AlbumGroupPickerScreen
-import com.asmr.player.ui.playlists.PlaylistPickerScreen
+import com.asmr.player.ui.playlists.PlaylistPickerSheet
 import com.asmr.player.ui.playlists.PlaylistsViewModel
 import com.asmr.player.ui.player.PlayerViewModel
 import com.asmr.player.ui.settings.SettingsViewModel
@@ -1646,18 +1646,12 @@ fun AlbumDetailScreen(
                 }
 
                 batchPlaylistItems?.let { items ->
-                    RoundedTopSheet(
+                    PlaylistPickerSheet(
+                        windowSizeClass = windowSizeClass,
+                        items = items,
                         onDismissRequest = { batchPlaylistItems = null },
-                        color = MaterialTheme.colorScheme.background,
                         contentColor = colorScheme.textPrimary
-                    ) {
-                        PlaylistPickerScreen(
-                            windowSizeClass = windowSizeClass,
-                            items = items,
-                            onBack = { batchPlaylistItems = null },
-                            embeddedInDialog = true
-                        )
-                    }
+                    )
                 }
 
                 if (localPreviewFile != null) {
