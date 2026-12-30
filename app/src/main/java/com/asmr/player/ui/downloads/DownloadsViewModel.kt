@@ -2,30 +2,40 @@ package com.asmr.player.ui.downloads
 
 import com.asmr.player.i18n.appString
 import com.asmr.player.R
-
+import com.asmr.player.data.remote.download.NasUploadProgress
+import com.asmr.player.data.remote.download.DownloadArchiveEntry
+import com.asmr.player.data.remote.download.DownloadArchiveFiles
+import com.asmr.player.data.remote.download.DownloadArchiveSnapshot
+import com.asmr.player.data.remote.download.isDlsiteLosslessArchive
+import com.asmr.player.nas.webDavFiles
+import com.asmr.player.nas.LibraryWorkspace
+import com.asmr.player.nas.libraryWorkRequest
 import com.asmr.player.util.LocalFileScopes
 import com.asmr.player.util.LocalFileOperation
 import com.asmr.player.util.tryBeginFileMutation
 import com.asmr.player.util.withDownloadDeletion
 import com.asmr.player.util.LocalFileOperationCoordinator
-
 import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
 import androidx.work.WorkInfo
-import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.ExistingWorkPolicy
 import androidx.work.WorkManager
 import com.asmr.player.data.local.db.AppDatabaseProvider
 import com.asmr.player.data.local.db.dao.AlbumDao
 import com.asmr.player.data.local.db.dao.DownloadDao
 import com.asmr.player.data.local.db.dao.TrackDao
+import com.asmr.player.data.local.db.entities.DownloadTaskEntity
 import com.asmr.player.data.local.library.deleteLibraryAlbum
 import com.asmr.player.data.local.library.deleteLibraryTracks
+import com.asmr.player.data.remote.download.DOWNLOAD_STATE_IMPORT_FAILED
+import com.asmr.player.data.remote.download.enqueueDownloadFinalization
 import com.asmr.player.data.remote.download.DOWNLOAD_STATE_FINALIZING
 import com.asmr.player.data.remote.download.DOWNLOAD_STATE_QUEUED
 import com.asmr.player.data.remote.download.DownloadQueueCoordinator
+import com.asmr.player.data.remote.download.DownloadBatchOperations
 import com.asmr.player.data.remote.download.DownloadPreparationCoordinator
 import com.asmr.player.data.remote.download.DownloadDestination
 import com.asmr.player.data.remote.download.DownloadDestinationStore
@@ -43,6 +53,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 import androidx.work.workDataOf
 import javax.inject.Inject
@@ -78,7 +89,9 @@ data class DownloadItemUi(
     val state: DownloadItemState,
     val downloaded: Long,
     val total: Long,
-    val speed: Long
+    val speed: Long,
+    val itemId: Long = 0L,
+    val archiveIndex: Int? = null,
 )
 
 data class DownloadTaskUi(
@@ -96,6 +109,77 @@ data class DownloadTaskUi(
     val albumCover: TaskAlbumCoverUi,
     val items: List<DownloadItemUi>
 )
+
+internal fun archiveFileState(
+    file: DownloadItemUi,
+    archiveState: DownloadItemState,
+    snapshot: DownloadArchiveSnapshot,
+): DownloadItemUi {
+    val index = checkNotNull(file.archiveIndex)
+    val active = snapshot.activeFile?.takeIf { it.index == index }
+    val complete = archiveState == DownloadItemState.SUCCEEDED || snapshot.isComplete(index)
+    val state = when {
+        complete -> DownloadItemState.SUCCEEDED
+        active == null -> DownloadItemState.ENQUEUED
+        archiveState == DownloadItemState.FINALIZING -> DownloadItemState.RUNNING
+        else -> archiveState
+    }
+    return file.copy(
+        state = state,
+        downloaded = if (complete) file.total else active?.sent ?: 0L,
+        speed = if (state == DownloadItemState.RUNNING) active?.speed ?: 0L else 0L,
+    )
+}
+
+internal suspend fun completedArchiveFiles(context: Context, root: String): DownloadArchiveSnapshot? =
+    withContext(Dispatchers.IO) {
+        if (root.isBlank()) return@withContext null
+        val files = if (LibraryWorkspace.owns(Uri.parse(root))) {
+            val db = AppDatabaseProvider.get(context)
+            val album = db.albumDao().getAlbumsByDownloadPathOnce(root).firstOrNull()
+                ?: db.albumDao().getAlbumByPathOnce(root)
+            album?.let {
+                try {
+                    db.localTreeCacheDao().webDavFiles(it.id, root)
+                } catch (_: android.database.sqlite.SQLiteException) {
+                    null
+                }
+            }?.map { DownloadArchiveEntry(it.relativePath, it.size) }.orEmpty()
+        } else {
+            DownloadStorageGateway(context).walk(root).map {
+                DownloadArchiveEntry(it.relativePath, if (it.isDirectory) null else it.sizeBytes)
+            }
+        }
+        files.filterNot {
+            val name = it.relativePath.substringAfterLast('/')
+            name == ".download_complete" || name == ".nomedia" || isDlsiteLosslessArchive(name)
+        }.takeIf { it.isNotEmpty() }?.let { DownloadArchiveSnapshot(it) }
+    }
+
+internal fun albumUploadFraction(items: List<DownloadItemUi>, uploads: Map<String, NasUploadProgress>): Float? {
+    if (uploads.isEmpty()) return null
+    var totalBytes = 0L
+    var sentBytes = 0L
+    var fileFractions = 0.0
+    var allSizesKnown = true
+    for (item in items) {
+        val upload = uploads[item.workId]
+        val published = item.state == DownloadItemState.FINALIZING || item.state == DownloadItemState.SUCCEEDED
+        val size = upload?.total ?: item.total
+        val sent = upload?.sent ?: if (published) size else 0L
+        if (size > 0) {
+            totalBytes += size
+            sentBytes += sent
+            fileFractions += sent.toDouble() / size
+        } else if (published) {
+            fileFractions += 1.0
+        } else {
+            allSizesKnown = false
+        }
+    }
+    return if (allSizesKnown && totalBytes > 0) (sentBytes.toDouble() / totalBytes).toFloat()
+    else (fileFractions / items.size).toFloat()
+}
 
 internal fun resolveDownloadTaskState(items: List<DownloadItemUi>): DownloadItemState = when {
     items.any { it.state == DownloadItemState.RUNNING || it.state == DownloadItemState.ENQUEUED } -> DownloadItemState.RUNNING
@@ -168,6 +252,7 @@ class DownloadsViewModel @Inject constructor(
                 val items = taskWithItems.items.map { item ->
                     val state = when (item.state) {
                         "PAUSED" -> DownloadItemState.PAUSED
+                        DOWNLOAD_STATE_IMPORT_FAILED -> DownloadItemState.FAILED
                         DOWNLOAD_STATE_FINALIZING -> DownloadItemState.FINALIZING
                         DOWNLOAD_STATE_QUEUED -> DownloadItemState.ENQUEUED
                         else -> when (runCatching { WorkInfo.State.valueOf(item.state) }.getOrDefault(WorkInfo.State.ENQUEUED)) {
@@ -188,7 +273,8 @@ class DownloadsViewModel @Inject constructor(
                         state = state,
                         downloaded = item.downloaded,
                         total = item.total,
-                        speed = item.speed
+                        speed = item.speed,
+                        itemId = item.id,
                     )
                 }.sortedBy { it.relativePath }
 
@@ -397,22 +483,39 @@ class DownloadsViewModel @Inject constructor(
         }.takeIf { it > 0L }
     }
 
-    fun cancelItem(workId: String) {
+
+    fun cancelItem(workId: String) = launchDownloadControl {
+        stopDownloadItem(workId, WorkInfo.State.CANCELLED.name)
+    }
+
+    fun pauseItem(workId: String) = launchDownloadControl {
+        stopDownloadItem(workId, "PAUSED")
+    }
+
+    private fun launchDownloadControl(action: suspend () -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching { workManager.cancelWorkById(java.util.UUID.fromString(workId)) }
-            runCatching { downloadDao.stopInterruptibleItem(workId, WorkInfo.State.CANCELLED.name, System.currentTimeMillis()) }
-            DownloadQueueCoordinator.requestSchedule(context)
+            try {
+                action()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                android.util.Log.w("DownloadControl", "Unable to update download task", failure)
+                messageManager.showError(appString(R.string.ui_operation_failed_please_try_again_later))
+            } finally {
+                DownloadQueueCoordinator.requestSchedule(context)
+            }
         }
     }
 
-    fun pauseItem(workId: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
-                downloadDao.stopInterruptibleItem(workId, "PAUSED", System.currentTimeMillis())
-            }
-            runCatching { workManager.cancelWorkById(UUID.fromString(workId)) }
-            DownloadQueueCoordinator.requestSchedule(context)
+
+    private suspend fun stopDownloadItem(workId: String, state: String) {
+        if (downloadDao.stopInterruptibleItem(workId, state, System.currentTimeMillis()) > 0) {
+            stopDownloadWork(workId)
         }
+    }
+
+    private fun stopDownloadWork(workId: String) {
+        runCatching { UUID.fromString(workId) }.getOrNull()?.let { workManager.cancelWorkById(it) }
     }
 
     fun resumeItem(workId: String) {
@@ -424,6 +527,12 @@ class DownloadsViewModel @Inject constructor(
 
     private suspend fun resumeDownloadItem(workId: String) {
         val candidate = downloadDao.getItemByWorkId(workId) ?: return
+        if (candidate.state == DOWNLOAD_STATE_IMPORT_FAILED) {
+            if (downloadDao.retryAlbumImport(candidate.taskId, System.currentTimeMillis()) > 0) {
+                downloadDao.getTaskById(candidate.taskId)?.let { enqueueDownloadFinalization(context, it) }
+            }
+            return
+        }
         val resource = downloadStorage.stableIdentity(candidate.targetDir) + "/" + candidate.fileName
         val task = downloadDao.getTaskById(candidate.taskId) ?: return
         val fileLease = LocalFileOperationCoordinator.shared.tryAcquire(
@@ -465,7 +574,7 @@ class DownloadsViewModel @Inject constructor(
     fun retryItem(workId: String) {
         viewModelScope.launch(Dispatchers.IO) {
             val item = downloadDao.getItemByWorkId(workId) ?: return@launch
-            if (item.state != WorkInfo.State.FAILED.name) return@launch
+            if (item.state !in setOf(WorkInfo.State.FAILED.name, DOWNLOAD_STATE_IMPORT_FAILED)) return@launch
             resumeItem(workId)
         }
     }
@@ -473,16 +582,17 @@ class DownloadsViewModel @Inject constructor(
     fun retryFailedInTask(taskId: Long) {
         viewModelScope.launch(Dispatchers.IO) {
             val items = downloadDao.getItemsForTask(taskId)
-            items.filter { it.state == WorkInfo.State.FAILED.name }.forEach { retryItem(it.workId) }
+            items.filter { it.state in setOf(WorkInfo.State.FAILED.name, DOWNLOAD_STATE_IMPORT_FAILED) }.forEach { resumeDownloadItem(it.workId) }
+            DownloadQueueCoordinator.requestSchedule(context)
         }
     }
 
-    fun pauseTask(taskId: Long) {
-        viewModelScope.launch(Dispatchers.IO) {
-            downloadDao.pauseTaskItems(taskId, System.currentTimeMillis()).forEach { workId ->
-                runCatching { workManager.cancelWorkById(UUID.fromString(workId)) }
-            }
-            DownloadQueueCoordinator.requestSchedule(context)
+
+
+    fun pauseTask(taskId: Long) = launchDownloadControl {
+        val task = downloadDao.getTaskById(taskId) ?: return@launchDownloadControl
+        DownloadBatchOperations.control(task.logicalTaskKey) {
+            downloadDao.pauseTaskItems(taskId, System.currentTimeMillis()).forEach { stopDownloadWork(it) }
         }
     }
 
@@ -496,15 +606,13 @@ class DownloadsViewModel @Inject constructor(
         }
     }
 
-    fun pauseAll() {
-        viewModelScope.launch(Dispatchers.IO) {
-            val items = downloadDao.getAllActiveOrPausedItems()
-            items.map { it.taskId }.distinct().forEach { taskId ->
-                downloadDao.pauseTaskItems(taskId, System.currentTimeMillis()).forEach { workId ->
-                    runCatching { workManager.cancelWorkById(UUID.fromString(workId)) }
-                }
+
+
+    fun pauseAll() = launchDownloadControl {
+        DownloadBatchOperations.control {
+            downloadDao.getAllActiveOrPausedItems().map { it.taskId }.distinct().forEach { taskId ->
+                downloadDao.pauseTaskItems(taskId, System.currentTimeMillis()).forEach { stopDownloadWork(it) }
             }
-            DownloadQueueCoordinator.requestSchedule(context)
         }
     }
 
@@ -518,84 +626,88 @@ class DownloadsViewModel @Inject constructor(
         }
     }
 
-    fun cancelTask(taskKey: String) {
-        if (taskKey.isBlank()) return
-        viewModelScope.launch(Dispatchers.IO) {
-            val task = downloadDao.getTaskByKey(taskKey)
-            val now = System.currentTimeMillis()
-            task?.let {
-                downloadDao.getItemsForTask(it.id).forEach { item ->
-                    runCatching { workManager.cancelWorkById(UUID.fromString(item.workId)) }
-                    if (item.state != WorkInfo.State.SUCCEEDED.name) {
-                        runCatching { downloadDao.stopInterruptibleItem(item.workId, WorkInfo.State.CANCELLED.name, now) }
-                    }
-                }
+
+    fun cancelTask(taskKey: String) = launchDownloadControl {
+
+        val task = downloadDao.getTaskByKey(taskKey) ?: return@launchDownloadControl
+
+        DownloadBatchOperations.control(task.logicalTaskKey) {
+            downloadDao.getItemsForTask(task.id).forEach { item ->
+                stopDownloadItem(item.workId, WorkInfo.State.CANCELLED.name)
             }
-            DownloadQueueCoordinator.requestSchedule(context)
         }
     }
 
-    fun cancelAll() {
-        viewModelScope.launch(Dispatchers.IO) {
-            val now = System.currentTimeMillis()
+
+    fun cancelAll() = launchDownloadControl {
+
+        DownloadBatchOperations.control {
             downloadDao.getAllActiveOrPausedItems().forEach { item ->
-                runCatching { workManager.cancelWorkById(UUID.fromString(item.workId)) }
-                if (item.state != WorkInfo.State.SUCCEEDED.name) {
-                    runCatching { downloadDao.stopInterruptibleItem(item.workId, WorkInfo.State.CANCELLED.name, now) }
-                }
+                stopDownloadItem(item.workId, WorkInfo.State.CANCELLED.name)
             }
-            DownloadQueueCoordinator.requestSchedule(context)
         }
     }
 
     fun deleteTask(taskId: Long) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val candidate = downloadDao.getTaskById(taskId) ?: return@launch
-            val deletedTask = AppDatabaseProvider.get(context).withDownloadDeletion(fileScopes, candidate, stopDownload = {
-                val workIds = downloadDao.pauseTaskItems(taskId, System.currentTimeMillis())
-                workIds.forEach { workId ->
-                    runCatching { UUID.fromString(workId) }.getOrNull()?.let { workManager.cancelWorkById(it).result.get() }
-                }
-                workManager.cancelAllWorkByTag(candidate.taskKey).result.get()
-            }) {
-                val task = downloadDao.getTaskById(taskId) ?: return@withDownloadDeletion
-                val items = downloadDao.getItemsForTask(taskId)
-                val deleted = deletePathSafely(task.rootDir)
-                if (!deleted) {
-                    items.forEach { item ->
-                        val primary = item.filePath.ifBlank {
-                            if (downloadStorage.isDocumentReference(item.targetDir)) ""
-                            else File(item.targetDir, item.fileName).absolutePath
-                        }
-                        deletePathSafely(primary)
-                        if (!downloadStorage.isDocumentReference(primary)) {
-                            val outputFile = File(primary)
-                            deletePathSafely(dlsitePlayImagePartFile(outputFile).absolutePath)
-                        }
-                    }
-                    deletePathSafely(task.rootDir)
-                }
-                items.forEach { item ->
-                    val staging = downloadStagingFile(context, item)
-                    deletePathSafely(staging.absolutePath)
-                    deletePathSafely(dlsitePlayImagePartFile(staging).absolutePath)
-                }
-                syncLibraryAfterDownloadRootDeleted(task.rootDir)
-                downloadDao.deleteItemsForTask(taskId)
-                downloadDao.deleteTaskById(taskId)
-                DownloadQueueCoordinator.requestSchedule(context)
-                messageManager.showInfo(appString(R.string.ui_task_deleted))
+        launchDownloadControl {
+            val candidate = downloadDao.getTaskById(taskId) ?: return@launchDownloadControl
+            DownloadBatchOperations.control(candidate.logicalTaskKey) {
+                deleteDownloadTask(candidate)
             }
-            if (!deletedTask) messageManager.showInfo(LocalFileOperationCoordinator.BUSY_MESSAGE)
         }
     }
 
+
+    private suspend fun deleteDownloadTask(candidate: DownloadTaskEntity) {
+        val taskId = candidate.id
+        val deletedTask = AppDatabaseProvider.get(context).withDownloadDeletion(fileScopes, candidate, stopDownload = {
+            downloadDao.pauseTaskItems(taskId, System.currentTimeMillis())
+            workManager.cancelAllWorkByTag(LibraryWorkspace.name(candidate.taskKey)).result.get()
+        }) {
+            val task = downloadDao.getTaskById(taskId) ?: return@withDownloadDeletion
+            val items = downloadDao.getItemsForTask(taskId)
+            if (LibraryWorkspace.owns(Uri.parse(task.rootDir))) {
+                try {
+                    downloadStorage.deleteNasDownloadDirectory(task.rootDir)
+                } catch (failure: IOException) {
+                    messageManager.showError(appString(R.string.ui_unable_to_delete_directory_please_check_storage_permissions))
+                    return@withDownloadDeletion
+                }
+            } else if (!deletePathSafely(task.rootDir)) {
+                items.forEach { item ->
+                    val primary = item.filePath.ifBlank {
+                        if (downloadStorage.isDocumentReference(item.targetDir)) ""
+                        else File(item.targetDir, item.fileName).absolutePath
+                    }
+                    deletePathSafely(primary)
+                    if (!downloadStorage.isDocumentReference(primary)) {
+                        deletePathSafely(dlsitePlayImagePartFile(File(primary)).absolutePath)
+                    }
+                }
+                deletePathSafely(task.rootDir)
+            }
+            items.forEach { item ->
+                if (isDlsiteLosslessArchive(item.fileName)) DownloadArchiveFiles.clear(context, item.id)
+                val staging = downloadStagingFile(context, item)
+                deletePathSafely(staging.absolutePath)
+                deletePathSafely(dlsitePlayImagePartFile(staging).absolutePath)
+            }
+            AppDatabaseProvider.get(context).withTransaction {
+                syncLibraryAfterDownloadRootDeleted(task.rootDir)
+                downloadDao.deleteTaskById(taskId)
+            }
+            messageManager.showInfo(appString(R.string.ui_task_deleted))
+        }
+        if (!deletedTask) messageManager.showInfo(LocalFileOperationCoordinator.BUSY_MESSAGE)
+    }
+
     fun deleteItem(workId: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val candidate = downloadDao.getItemByWorkId(workId) ?: return@launch
-            val candidateTask = downloadDao.getTaskById(candidate.taskId) ?: return@launch
+        launchDownloadControl {
+            val candidate = downloadDao.getItemByWorkId(workId) ?: return@launchDownloadControl
+            val candidateTask = downloadDao.getTaskById(candidate.taskId) ?: return@launchDownloadControl
             val deletedItem = AppDatabaseProvider.get(context).withDownloadDeletion(fileScopes, candidateTask, candidate, stopDownload = {
                 downloadDao.stopInterruptibleItem(workId, "PAUSED", System.currentTimeMillis())
+
                 runCatching { UUID.fromString(workId) }.getOrNull()?.let { workManager.cancelWorkById(it).result.get() }
             }) {
                 val item = downloadDao.getItemByWorkId(workId) ?: return@withDownloadDeletion
@@ -608,6 +720,7 @@ class DownloadsViewModel @Inject constructor(
                 if (!downloadStorage.isDocumentReference(primary)) {
                     deletePathSafely(dlsitePlayImagePartFile(File(primary)).absolutePath)
                 }
+                if (isDlsiteLosslessArchive(item.fileName)) DownloadArchiveFiles.clear(context, item.id)
                 val staging = downloadStagingFile(context, item)
                 deletePathSafely(staging.absolutePath)
                 deletePathSafely(dlsitePlayImagePartFile(staging).absolutePath)
@@ -626,13 +739,13 @@ class DownloadsViewModel @Inject constructor(
                             "taskRootDir" to task.rootDir,
                             "albumRootDir" to task.albumRootDir,
                         )
-                        val request = OneTimeWorkRequestBuilder<FinalizeDownloadTaskWorker>()
+                        val request = libraryWorkRequest<FinalizeDownloadTaskWorker>()
                             .setInputData(finalizeInput)
                             .addTag("download_finalize")
-                            .addTag(task.taskKey)
+                            .addTag(LibraryWorkspace.name(task.taskKey))
                             .build()
                         workManager.enqueueUniqueWork(
-                            "download_finalize_${task.taskKey.hashCode()}",
+                            LibraryWorkspace.name("download_finalize_${task.taskKey.hashCode()}"),
                             ExistingWorkPolicy.REPLACE,
                             request
                         )
@@ -807,7 +920,7 @@ class DownloadsViewModel @Inject constructor(
         val toDelete = tracks.filter { downloadStorage.isSameOrDescendant(it.path, rootDir) }.map { it.id }
         if (toDelete.isEmpty()) return
         runCatching { trackDao.deleteSubtitlesForTracks(toDelete) }
-        toDelete.forEach { id -> runCatching { trackTagDao.deleteTrackTagsByTrackId(id) } }
+        toDelete.chunked(900).forEach { ids -> trackTagDao.deleteTrackTagsByTrackIds(ids) }
         db.deleteLibraryTracks(toDelete)
     }
 

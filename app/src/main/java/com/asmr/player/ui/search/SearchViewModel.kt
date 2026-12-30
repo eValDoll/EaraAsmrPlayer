@@ -168,8 +168,12 @@ class SearchViewModel @Inject constructor(
         viewModelScope.launch {
             val cached = runCatching { searchCacheStore.readLast() }.getOrNull()
             if (cached != null) {
-                applyCachedState(cached)
+                val refreshChineseWorks = cached.chineseTranslatedOnly && !cached.chineseWorksFilterApplied
+                applyCachedState(if (refreshChineseWorks) cached.copy(results = emptyList()) else cached)
                 lastRequestedKeyword = cached.keyword
+                if (refreshChineseWorks) {
+                    requestPage(cached.keyword, 1, SearchPendingRequestKind.Search)
+                }
             } else {
                 val initialFilters = normalizeSearchFilters(
                     purchasedOnly = initialPurchasedOnly,
@@ -364,22 +368,11 @@ class SearchViewModel @Inject constructor(
         )
     }
 
-    fun nextPage() {
-        val current = _uiState.value as? SearchUiState.Success ?: return
-        if (!current.canGoNext || current.isBusy) return
-        requestPage(current.keyword, current.page + 1, SearchPendingRequestKind.Page)
-    }
-
-    fun prevPage() {
-        val current = _uiState.value as? SearchUiState.Success ?: return
-        if (!current.canGoPrev || current.isBusy) return
-        requestPage(current.keyword, current.page - 1, SearchPendingRequestKind.Page)
-    }
-
-    fun firstPage() {
-        val current = _uiState.value as? SearchUiState.Success ?: return
-        if (!current.canGoPrev || current.isBusy) return
-        requestPage(current.keyword, 1, SearchPendingRequestKind.Page)
+    fun goToPage(page: Int): Boolean {
+        val current = _uiState.value as? SearchUiState.Success ?: return false
+        if (current.isBusy || page == current.page || page !in 1..(current.lastPage ?: current.page)) return false
+        requestPage(current.keyword, page, SearchPendingRequestKind.Page)
+        return true
     }
 
     fun refreshPage() {
@@ -403,7 +396,9 @@ class SearchViewModel @Inject constructor(
             val previousSuccess = _uiState.value as? SearchUiState.Success
             cancelBackgroundJobs()
 
-            _uiState.value = previousSuccess?.copy(
+            _uiState.value = previousSuccess?.takeUnless {
+                chineseTranslatedOnly && (!it.chineseTranslatedOnly || it.results.isEmpty())
+            }?.copy(
                 pendingRequest = SearchPendingRequest(kind = requestKind, targetPage = page),
                 isEnriching = false,
                 enrichingRjCodes = emptySet(),
@@ -429,6 +424,7 @@ class SearchViewModel @Inject constructor(
                     allAges = allAges
                 )
                 if (generation != requestGeneration) return@launch
+                check(page <= pageResult.lastPage) { appString(R.string.ui_page_out_of_range) }
                 val resultRevision = ++searchResultRevision
                 _uiState.value = SearchUiState.Success(
                     results = pageResult.items.map { it.copy(metadataLocale = currentLocale?.takeIf(String::isNotBlank)) },
@@ -445,7 +441,8 @@ class SearchViewModel @Inject constructor(
                     allAges = allAges,
                     locale = currentLocale,
                     canGoPrev = page > 1,
-                    canGoNext = pageResult.canGoNext,
+                    canGoNext = page < pageResult.lastPage,
+                    lastPage = pageResult.lastPage,
                     pendingRequest = null,
                     visitedPages = buildVisitedPages(previousSuccess, requestKind, page),
                     isEnriching = false,
@@ -496,8 +493,6 @@ class SearchViewModel @Inject constructor(
                 if (!cancelled) Log.e("SearchViewModel", "Search paging failed", e)
                 val msg = if (cancelled) {
                     appString(R.string.ui_search_canceled_please_try_again)
-                } else if (e is IllegalStateException) {
-                    AppErrorMessageFormatter.sanitize(e.message.orEmpty(), fallback = appString(R.string.ui_search_failed_please_try_again_later))
                 } else {
                     toUserMessage(e)
                 }
@@ -553,6 +548,8 @@ class SearchViewModel @Inject constructor(
         collectedWorkNoJob?.cancel()
     }
 
+    private fun pageCount(total: Int): Int = (total.coerceAtLeast(1) - 1) / pageSize + 1
+
     private suspend fun fetchPage(
         keyword: String,
         page: Int,
@@ -577,14 +574,15 @@ class SearchViewModel @Inject constructor(
         val appliedAllAges = allAges && selectedFilter.supportsWorkFilters
         if (purchasedOnly) {
             val resp = dlsitePlayLibraryClient.searchPurchased(keyword, page, pageSize)
-            return SearchPageResult(items = resp.items, canGoNext = resp.canGoNext)
+            return SearchPageResult(items = resp.items, lastPage = pageCount(resp.totalCount))
         }
         val keywordWithBlockedTerms = appendBlockedKeywordsForOnlineSearch(
             keyword = keyword,
             blockedKeywords = settingsRepository.searchBlockedKeywords.first()
         )
         if (collectedOnly) {
-            val offset = (page.coerceAtLeast(1) - 1) * pageSize
+            check(page <= pageCount(Int.MAX_VALUE)) { appString(R.string.ui_page_out_of_range) }
+            val offset = (page - 1) * pageSize
             val resp = asmrOneAvailabilityApi.search(
                 keyword = keywordWithBlockedTerms,
                 limit = pageSize,
@@ -594,6 +592,7 @@ class SearchViewModel @Inject constructor(
                 allAges = appliedAllAges,
                 source = CollectedSearchSource.fromName(collectedSourceName)
             )
+            check(resp.offset == offset) { appString(R.string.ui_search_page_unavailable) }
             val collectedItems = resp.items.orEmpty()
             val mappedItems = withContext(Dispatchers.Default) {
                 collectedItems.map { it.toCollectedAlbum(source = CollectedSearchSource.fromName(collectedSourceName)) }
@@ -613,11 +612,9 @@ class SearchViewModel @Inject constructor(
                     )
                 }.orEmpty()
             }
-            val total = resp.total.coerceAtLeast(0)
-            val responseOffset = resp.offset.coerceAtLeast(offset)
             return SearchPageResult(
                 items = items,
-                canGoNext = responseOffset + items.size < total,
+                lastPage = pageCount(resp.total),
                 resolvedDetailRjCodes = items
                     .mapNotNull { it.rjCode.ifBlank { it.workId }.trim().uppercase().takeIf(String::isNotBlank) }
                     .toSet()
@@ -634,26 +631,18 @@ class SearchViewModel @Inject constructor(
             page == 1 &&
             normalizedWorkNo.isNotBlank()
         ) {
-            val preferred = resolveSearchDetailLocale(currentLocale)
-            val info = when {
-                !preferred.isNullOrBlank() -> {
-                    runCatching { dlsiteScraper.getWorkInfo(normalizedWorkNo, locale = preferred) }.getOrNull()
-                        ?: runCatching { dlsiteScraper.getWorkInfo(normalizedWorkNo, locale = "zh_CN") }.getOrNull()
-                        ?: runCatching { dlsiteScraper.getWorkInfo(normalizedWorkNo, locale = "ja_JP") }.getOrNull()
-                        ?: runCatching { dlsiteScraper.getWorkInfo(normalizedWorkNo) }.getOrNull()
-                }
-
-                else -> {
-                    runCatching { dlsiteScraper.getWorkInfo(normalizedWorkNo, locale = "zh_CN") }.getOrNull()
-                        ?: runCatching { dlsiteScraper.getWorkInfo(normalizedWorkNo, locale = "ja_JP") }.getOrNull()
-                        ?: runCatching { dlsiteScraper.getWorkInfo(normalizedWorkNo) }.getOrNull()
+            val locales = listOf(resolveSearchDetailLocale(currentLocale), "zh_CN", "ja_JP", null).distinct()
+            val album = locales.firstNotNullOfOrNull { locale ->
+                try {
+                    dlsiteScraper.getDetails(normalizedWorkNo, locale)
+                } catch (_: java.io.IOException) {
+                    null
                 }
             }
-            if (info != null) {
-                val album = info.album.copy(workId = normalizedWorkNo, rjCode = normalizedWorkNo)
+            if (album != null) {
                 return SearchPageResult(
                     items = listOf(album),
-                    canGoNext = false,
+                    lastPage = 1,
                     resolvedDetailRjCodes = setOf(normalizedWorkNo)
                 )
             }
@@ -668,7 +657,7 @@ class SearchViewModel @Inject constructor(
             hasSubtitle = appliedHasSubtitle,
             allAges = appliedAllAges
         )
-        return SearchPageResult(items = result.items, canGoNext = result.canGoNext)
+        return SearchPageResult(items = result.items, lastPage = result.lastPage)
     }
 
     private fun startEnrichDlsiteDetails(
@@ -682,10 +671,10 @@ class SearchViewModel @Inject constructor(
     ) {
         enrichJob?.cancel()
         enrichJob = viewModelScope.launch {
+            val resolved = (_uiState.value as? SearchUiState.Success)?.enrichedDetailRjCodes.orEmpty()
             val enrichTargets = baseItems
                 .mapNotNull { it.rjCode.ifBlank { it.workId }.trim().uppercase().takeIf(String::isNotBlank) }
-                .distinct()
-                .toSet()
+                .toSet() - resolved
             if (enrichTargets.isEmpty()) {
                 _uiState.update { state ->
                     val current = state as? SearchUiState.Success ?: return@update state
@@ -725,11 +714,11 @@ class SearchViewModel @Inject constructor(
                             val cacheKey = DlsiteDetailCacheKey(rjCode = rj, locale = detailLocale)
                             val cached = dlsiteDetailCache[cacheKey]
                             val detail = cached ?: try {
-                                dlsiteScraper.getWorkInfo(
+                                dlsiteScraper.getDetails(
                                     workId = rj,
                                     locale = detailLocale,
                                     allowJapaneseCvFallback = false
-                                )?.album
+                                )
                             } catch (error: CancellationException) {
                                 throw error
                             } catch (_: Throwable) {
@@ -873,6 +862,7 @@ class SearchViewModel @Inject constructor(
             locale = cached.locale,
             canGoPrev = page > 1,
             canGoNext = cached.canGoNext,
+            lastPage = if (cached.canGoNext) cached.lastPage?.takeIf { it > page } else page,
             pendingRequest = null,
             visitedPages = listOf(page),
             isEnriching = false,
@@ -925,7 +915,9 @@ class SearchViewModel @Inject constructor(
                         locale = latest.locale,
                         page = latest.page,
                         canGoNext = latest.canGoNext,
-                        results = latest.results
+                        lastPage = latest.lastPage,
+                        results = latest.results,
+                        chineseWorksFilterApplied = latest.chineseTranslatedOnly
                     )
                 )
             }
@@ -933,31 +925,22 @@ class SearchViewModel @Inject constructor(
     }
 
     private fun toUserMessage(e: Throwable): String {
-        val raw = e.message.orEmpty()
-        if (raw.contains("请先登录")) return appString(R.string.ui_purchased_login_required)
-        return when (e) {
+        val source = when {
+            purchasedOnly -> appString(R.string.dlsite_purchased)
+            !collectedOnly -> "DLsite"
+            CollectedSearchSource.fromName(collectedSourceName) == CollectedSearchSource.JapaneseAsmr ->
+                "Japanese ASMR"
+            else -> "ASMR One"
+        }
+        val reason = when (e) {
+            is HttpException -> AppErrorMessageFormatter.httpFailureReason(e.code())
+            is HttpStatusException -> AppErrorMessageFormatter.httpFailureReason(e.statusCode)
             is SocketTimeoutException -> appString(R.string.ui_connection_timed_out_please_try_again_later)
             is IOException -> appString(R.string.ui_network_connection_failed_please_check_the_network_and)
-            is HttpException -> {
-                val code = e.code()
-                when {
-                    code == 401 -> appString(R.string.ui_login_has_expired_please_log_in_again)
-                    code == 403 -> appString(R.string.ui_access_is_restricted_please_try_again_later)
-                    code in 500..599 -> appString(R.string.ui_the_server_is_out_of_service_please_try)
-                    else -> appString(R.string.ui_request_failed_please_try_again_later)
-                }
-            }
-
-            is HttpStatusException -> {
-                when (e.statusCode) {
-                    403, 429 -> appString(R.string.ui_access_is_restricted_or_risk_control_is_triggered)
-                    in 500..599 -> appString(R.string.ui_the_server_is_out_of_service_please_try)
-                    else -> appString(R.string.ui_request_failed_please_try_again_later)
-                }
-            }
-
-            else -> appString(R.string.ui_search_failed_please_try_again_later)
+            is IllegalStateException -> AppErrorMessageFormatter.sanitize(e.message.orEmpty(), appString(R.string.retry_later))
+            else -> appString(R.string.retry_later)
         }
+        return appString(R.string.search_source_error, source, reason)
     }
 
     private fun extractAsmrOneWorkNo(album: Album): String? {
@@ -1379,7 +1362,7 @@ private data class SearchFilterFlags(
 
 private data class SearchPageResult(
     val items: List<Album>,
-    val canGoNext: Boolean,
+    val lastPage: Int,
     val resolvedDetailRjCodes: Set<String> = emptySet()
 )
 
@@ -1483,6 +1466,7 @@ sealed class SearchUiState {
         val locale: String?,
         val canGoPrev: Boolean,
         val canGoNext: Boolean,
+        val lastPage: Int? = if (canGoNext) null else page,
         val pendingRequest: SearchPendingRequest? = null,
         val visitedPages: List<Int> = listOf(page),
         val isEnriching: Boolean = false,

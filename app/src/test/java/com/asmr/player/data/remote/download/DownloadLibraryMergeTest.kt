@@ -255,7 +255,7 @@ class DownloadLibraryMergeTest {
     }
 
     @Test
-    fun parseDownloadedSubtitles_matchesAndParsesVttForSafAudio() {
+    fun parseDownloadedSubtitles_matchesAndParsesVttForSafAudio() = kotlinx.coroutines.runBlocking {
         val audio = DownloadStorageEntry(
             reference = "content://provider/audio",
             relativePath = "voice/track01.mp3",

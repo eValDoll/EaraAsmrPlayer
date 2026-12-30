@@ -4,6 +4,8 @@ import android.net.Uri
 import androidx.navigation.NavHostController
 import java.net.URLEncoder
 
+internal const val AlbumDetailAsmrOneWorkIdKey = "album_detail_asmr_one_work_id"
+
 object Routes {
     const val Library = "library"
     const val Search = "search"
@@ -54,10 +56,22 @@ class AppNavigator(
     private val navController: NavHostController,
     private val scheduleAlbumDetailNavigation: (() -> Unit) -> Unit = { navigation -> navigation() }
 ) {
-    fun openAlbumDetail(albumId: Long?, rj: String?, preferDlsitePlay: Boolean = false, resourceSource: String? = null) {
+    fun openAlbumDetail(
+        albumId: Long?,
+        rj: String?,
+        preferDlsitePlay: Boolean = false,
+        resourceSource: String? = null,
+        asmrOneWorkId: Long? = null,
+        stacked: Boolean = false
+    ) {
         val normalizedRj = rj?.trim().orEmpty()
         if (normalizedRj.isNotBlank()) {
-            openAlbumDetailByRj(normalizedRj, preferDlsitePlay, resourceSource)
+            val route = Routes.albumDetailByRj(
+                normalizedRj.uppercase(),
+                initialTab = if (preferDlsitePlay) "dlsitePlay" else null,
+                resourceSource = resourceSource
+            )
+            navigateToAlbumDetail(route, stacked, asmrOneWorkId)
             return
         }
         val id = albumId ?: 0L
@@ -67,45 +81,33 @@ class AppNavigator(
             append(id)
             if (preferDlsitePlay) append("?initialTab=dlsitePlay")
         }
-        scheduleAlbumDetailNavigation {
-            val currentRoute = navController.currentBackStackEntry?.destination?.route
-            val popToRoute = resolveAlbumDetailPopUpToRoute(currentRoute)
-            navController.navigate(route) {
-                launchSingleTop = true
-                restoreState = false
-                popUpTo(popToRoute) { inclusive = false; saveState = true }
-            }
-        }
+        navigateToAlbumDetail(route, stacked)
     }
 
-    fun openAlbumDetailByRj(rj: String, preferDlsitePlay: Boolean = false, resourceSource: String? = null) {
-        val normalized = rj.trim().uppercase()
-        if (normalized.isBlank()) return
-        val route = Routes.albumDetailByRj(
-            normalized,
-            initialTab = if (preferDlsitePlay) "dlsitePlay" else null,
-            resourceSource = resourceSource
-        )
-        scheduleAlbumDetailNavigation {
-            val currentRoute = navController.currentBackStackEntry?.destination?.route
-            val popToRoute = resolveAlbumDetailPopUpToRoute(currentRoute)
-            navController.navigate(route) {
-                launchSingleTop = true
-                restoreState = false
-                popUpTo(popToRoute) { inclusive = false; saveState = true }
-            }
-        }
-    }
+    fun openAlbumDetailByRj(
+        rj: String,
+        preferDlsitePlay: Boolean = false,
+        resourceSource: String? = null,
+        asmrOneWorkId: Long? = null
+    ) = openAlbumDetail(null, rj, preferDlsitePlay, resourceSource, asmrOneWorkId)
 
-    fun openAlbumDetailByRjStacked(rj: String) {
-        val normalized = rj.trim().uppercase()
-        if (normalized.isBlank()) return
-        val route = Routes.albumDetailByRj(normalized)
+    fun openAlbumDetailByRjStacked(rj: String) = openAlbumDetail(null, rj, stacked = true)
+
+    private fun navigateToAlbumDetail(route: String, stacked: Boolean, asmrOneWorkId: Long? = null) {
         scheduleAlbumDetailNavigation {
             navController.navigate(route) {
-                launchSingleTop = false
                 restoreState = false
+                if (!stacked) {
+                    val currentRoute = navController.currentBackStackEntry?.destination?.route
+                    launchSingleTop = true
+                    popUpTo(resolveAlbumDetailPopUpToRoute(currentRoute)) {
+                        inclusive = false
+                        saveState = true
+                    }
+                }
             }
+            navController.currentBackStackEntry?.savedStateHandle
+                ?.set(AlbumDetailAsmrOneWorkIdKey, asmrOneWorkId)
         }
     }
 }

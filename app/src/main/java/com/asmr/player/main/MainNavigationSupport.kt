@@ -8,7 +8,9 @@ import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.navigation.NavHostController
 import com.asmr.player.data.local.db.entities.PlaylistItemEntity
+import com.asmr.player.ui.nav.BottomChromeNavItem
 import com.asmr.player.ui.nav.Routes
+import com.asmr.player.ui.nav.orderBottomChromeNavItems
 import java.net.URLDecoder
 import java.net.URLEncoder
 
@@ -88,6 +90,16 @@ internal fun resolvePrimaryPagerBeyondBoundsPageCount(pageCount: Int): Int {
     return (pageCount - 1).coerceAtLeast(0)
 }
 
+internal fun resolvePrimaryStartRoute(
+    requestedRoute: String,
+    navItems: List<BottomChromeNavItem>,
+    order: List<String>,
+): String = if (requestedRoute == Routes.Search) {
+    Routes.Search
+} else {
+    orderBottomChromeNavItems(navItems, order).first().route
+}
+
 internal fun resolveCurrentPrimaryDestinationRoute(
     currentRoute: String?,
     playlistSystemType: String? = null
@@ -136,14 +148,11 @@ internal fun NavHostController.navigateSingleTop(route: String, popUpToRoute: St
     }
 }
 
-internal fun NavHostController.navigatePrimaryRoute(
-    route: String,
-    popUpToRoute: String = Routes.Library
-) {
+internal fun NavHostController.navigatePrimaryRoute(route: String) {
     navigate(route) {
         launchSingleTop = true
         restoreState = false
-        popUpTo(popUpToRoute) {
+        popUpTo(graph.startDestinationId) {
             inclusive = false
             saveState = false
         }

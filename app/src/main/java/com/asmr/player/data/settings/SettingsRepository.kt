@@ -9,6 +9,7 @@ import com.asmr.player.playback.AppVolume
 import com.asmr.player.hotlistening.HotListeningSortMode
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -58,7 +59,7 @@ class SettingsRepository private constructor(
     constructor(@ApplicationContext context: Context) : this(
         SettingsStoreOwner(
             settingsDataStore = context.settingsDataStore,
-            proxyPasswordStorage = ProxyPasswordStore.get(context)
+            proxyPasswordStorage = KeystorePasswordStore.forProxy(context)
         )
     )
 
@@ -81,6 +82,13 @@ class SettingsRepository private constructor(
             prefs[SettingsKeys.APP_CACHE_MAX_SIZE_MB] ?: AppCacheLimits.DefaultSizeMb
         )
     }
+
+    internal val downloadConcurrency = context.settingsDataStore.downloadConcurrency
+
+    internal val bottomNavigationOrder: Flow<List<String>> = context.settingsDataStore.data
+        .map { it[SettingsKeys.BOTTOM_NAVIGATION_ORDER] }
+        .distinctUntilChanged()
+        .map { order -> order?.split(',').orEmpty() }
 
     val libraryViewMode: Flow<Int> = context.settingsDataStore.data.map { prefs ->
         prefs[SettingsKeys.LIBRARY_VIEW_MODE] ?: 0
@@ -136,10 +144,11 @@ class SettingsRepository private constructor(
         FloatingLyricsSettings(
             color = prefs[SettingsKeys.FLOATING_LYRICS_COLOR] ?: 0xFFFFFFFF.toInt(),
             size = prefs[SettingsKeys.FLOATING_LYRICS_SIZE] ?: 16f,
-            xOffset = prefs[SettingsKeys.FLOATING_LYRICS_X] ?: 0,
             yOffset = prefs[SettingsKeys.FLOATING_LYRICS_Y] ?: 120,
             align = prefs[SettingsKeys.FLOATING_LYRICS_ALIGN] ?: 1, // 0:Left, 1:Center, 2:Right
-            touchable = prefs[SettingsKeys.FLOATING_LYRICS_TOUCHABLE] ?: true
+            touchable = prefs[SettingsKeys.FLOATING_LYRICS_TOUCHABLE] ?: true,
+            backgroundOpacity = (prefs[SettingsKeys.FLOATING_LYRICS_BACKGROUND_OPACITY]
+                ?: DEFAULT_FLOATING_LYRICS_BACKGROUND_OPACITY).coerceIn(0f, 1f)
         )
     }
 
@@ -369,10 +378,11 @@ class SettingsRepository private constructor(
             context.settingsDataStore.edit {
                 it[SettingsKeys.FLOATING_LYRICS_COLOR] = settings.color
                 it[SettingsKeys.FLOATING_LYRICS_SIZE] = settings.size
-                it[SettingsKeys.FLOATING_LYRICS_X] = settings.xOffset
+                it.remove(SettingsKeys.FLOATING_LYRICS_X)
                 it[SettingsKeys.FLOATING_LYRICS_Y] = settings.yOffset
                 it[SettingsKeys.FLOATING_LYRICS_ALIGN] = settings.align
                 it[SettingsKeys.FLOATING_LYRICS_TOUCHABLE] = settings.touchable
+                it[SettingsKeys.FLOATING_LYRICS_BACKGROUND_OPACITY] = settings.backgroundOpacity.coerceIn(0f, 1f)
             }
         }
     }
@@ -510,6 +520,14 @@ class SettingsRepository private constructor(
                 it[SettingsKeys.APP_VOLUME_PERCENT] = AppVolume.clampPercent(percent)
             }
         }
+    }
+
+    internal suspend fun setDownloadConcurrency(limit: Int) {
+        context.settingsDataStore.edit { it[SettingsKeys.DOWNLOAD_CONCURRENCY] = limit.coerceIn(DOWNLOAD_CONCURRENCY_RANGE) }
+    }
+
+    internal suspend fun setBottomNavigationOrder(routes: List<String>) {
+        context.settingsDataStore.edit { it[SettingsKeys.BOTTOM_NAVIGATION_ORDER] = routes.joinToString(",") }
     }
 
     suspend fun setAppCacheMaxSizeMb(sizeMb: Int) {

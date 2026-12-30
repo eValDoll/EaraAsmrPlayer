@@ -16,7 +16,6 @@
     <string name="ui_login_cookie_not_obtained" formatted="false">"Login cookie not obtained"</string>
     <string name="ui_the_work_number_changed_try_syncing_again" formatted="false">"The work number changed. Try syncing again."</string>
     <string name="ui_please_log_in_to_dlsite_first_requires_cookies" formatted="false">"Please log in to DLsite first (requires cookies from play.dlsite.com)"</string>
-    <string name="ui_authentication_of_the_purchased_library_failed_401_please" formatted="false">"Authentication of the purchased library failed (401), please log in to DLsite again"</string>
     <string name="ui_failed_to_obtain_purchased_list">"Failed to obtain purchased list (%1$s)"</string>
     <string name="ui_dlsite_play_failed_to_obtain_signature">"DLsite Play failed to obtain signature (%1$s)"</string>
     <string name="ui_dlsite_play_obtains_signature_and_returns_empty" formatted="false">"DLsite Play obtains signature and returns empty"</string>
@@ -80,8 +79,6 @@
     <string name="ui_muffled_sound_wrapping_feeling" formatted="false">"Muffled sound wrapping feeling"</string>
     <string name="ui_phone_tone" formatted="false">"phone tone"</string>
     <string name="ui_narrowband_call_feeling" formatted="false">"Narrowband call feeling"</string>
-    <string name="ui_the_certification_has_expired_please_log_in_again" formatted="false">"The certification has expired, please log in again"</string>
-    <string name="ui_access_denied" formatted="false">"access denied"</string>
     <string name="ui_the_server_is_out_of_service_please_try" formatted="false">"The server is out of service, please try again later."</string>
     <string name="ui_network_connection_failed_please_check_the_network" formatted="false">"Network connection failed, please check the network"</string>
     <string name="ui_included" formatted="false">"Listed"</string>
@@ -137,6 +134,7 @@
     <string name="ui_playback_controls" formatted="false">"Playback controls"</string>
     <string name="ui_used_for_background_playback_control_and_lock_screen" formatted="false">"Used for background playback control and lock screen media panel"</string>
     <string name="ui_no_lyrics_yet" formatted="false">"No lyrics yet"</string>
+    <string name="ui_refresh_lyrics">Reload subtitles</string>
     <string name="ui_balance_inquiry_canceled" formatted="false">"Balance inquiry canceled"</string>
     <string name="ui_no_subtitles_available_for_export" formatted="false">"No subtitles available for export"</string>
     <string name="ui_the_subtitle_file_was_moved_or_deleted" formatted="false">"The subtitle file was moved or deleted"</string>
@@ -370,9 +368,7 @@
     <string name="ui_unable_to_save_deepseek_model" formatted="false">"Unable to save DeepSeek model"</string>
     <string name="ui_unable_to_save_translation_settings" formatted="false">"Unable to save translation settings"</string>
     <string name="ui_enter_an_api_key_first" formatted="false">"Enter an API key first"</string>
-    <string name="ui_model_list_authentication_failed_check_your_api_key" formatted="false">"Model list authentication failed. Check your API key."</string>
     <string name="ui_this_service_does_not_provide_a_model_list" formatted="false">"This service does not provide a model list. Enter a model manually."</string>
-    <string name="ui_unable_to_fetch_model_list">"Unable to fetch model list (%1$s)"</string>
     <string name="ui_invalid_model_list_format" formatted="false">"Invalid model list format"</string>
     <string name="ui_this_service_returned_no_available_models" formatted="false">"This service returned no available models"</string>
     <string name="ui_google_has_detected_abnormal_traffic_on_the_current" formatted="false">"Google has detected abnormal traffic on the current network. Please check the proxy or try again later."</string>
@@ -601,6 +597,11 @@
     <string name="ui_canceled" formatted="false">"Canceled"</string>
     <string name="ui_exception" formatted="false">"Exception"</string>
     <string name="ui_processing" formatted="false">"Processing"</string>
+    <string name="ui_nas_upload_progress">NAS upload %1$d%%</string>
+    <string name="ui_finalizing_download">Finalizing</string>
+    <string name="ui_extracting_archive">Extracting</string>
+    <string name="ui_uploaded_to_nas">Uploaded to NAS</string>
+    <string name="ui_awaiting_nas">Awaiting NAS</string>
     <string name="ui_downloading" formatted="false">"Downloading"</string>
     <string name="ui_waiting" formatted="false">"Waiting"</string>
     <string name="ui_local_subtitles" formatted="false">"local subtitles"</string>
@@ -711,6 +712,8 @@
     <string name="ui_selected" formatted="false">"Selected"</string>
     <string name="ui_remove_custom_cover" formatted="false">"Remove custom cover"</string>
     <string name="ui_set_as_cover" formatted="false">"Set as cover"</string>
+    <string name="ui_expand_actions">Expand actions</string>
+    <string name="ui_collapse_actions">Collapse actions</string>
     <string name="ui_more_actions" formatted="false">"More actions"</string>
     <string name="ui_download" formatted="false">"Download"</string>
     <string name="ui_add_to_play_queue" formatted="false">"Add to play queue"</string>
@@ -852,6 +855,7 @@
     <string name="ui_society">"Circle %1$s"</string>
     <string name="ui_exclude_tag">"Exclude tag %1$s"</string>
     <string name="ui_scanning_local_library" formatted="false">"Scanning local library"</string>
+    <string name="ui_scanning_nas">Scanning NAS</string>
     <string name="ui_cloud_sync_in_progress" formatted="false">"Cloud sync in progress"</string>
     <string name="ui_progress">"Progress %1$s/%2$s"</string>
     <string name="ui_scanning">"Scanning: %1$s"</string>
@@ -883,6 +887,7 @@
     <string name="ui_this_directory_contains_an_existing_scan_directory_please" formatted="false">"This directory contains an existing scan directory, please remove the subdirectory first"</string>
     <string name="ui_scan_directory_added" formatted="false">"Scan directory added"</string>
     <string name="ui_refresh_local" formatted="false">"Refresh local"</string>
+    <string name="ui_refresh_nas">Refresh NAS</string>
     <string name="ui_scan_completed" formatted="false">"Scan completed"</string>
     <string name="ui_scan_canceled" formatted="false">"Scan canceled"</string>
     <string name="ui_scan_failed">"Scan failed: %1$s"</string>
@@ -951,7 +956,6 @@
     <string name="ui_slice_play" formatted="false">"Slice play"</string>
     <string name="ui_play_mode" formatted="false">"play mode"</string>
     <string name="ui_fast_forward_10_seconds" formatted="false">"Fast forward 10 seconds"</string>
-    <string name="ui_there_are_no_synchronized_lyrics_in_the_current" formatted="false">"There are no synchronized lyrics in the current audio"</string>
     <string name="ui_long_press_to_adjust_volume" formatted="false">"Long press to adjust volume"</string>
     <string name="ui_volume" formatted="false">"volume"</string>
     <string name="ui_play_queue" formatted="false">"play queue"</string>
@@ -964,7 +968,7 @@
     <string name="ui_set_as_current" formatted="false">"Set as current"</string>
     <string name="ui_set_to_0" formatted="false">"set to 0"</string>
     <string name="ui_set_to_end" formatted="false">"set to end"</string>
-    <string name="ui_manually_bind_lyrics" formatted="false">"Manually bind lyrics"</string>
+    <string name="ui_replace_lyrics" formatted="false">"Replace lyrics"</string>
     <string name="ui_add_lyrics" formatted="false">"Add lyrics"</string>
     <string name="ui_play_queue_animation_only_belongs_to_tablet_horizontal" formatted="false">"Play queue animation only belongs to tablet horizontal screen layout"</string>
     <string name="ui_audio_spectrum_animation_only_belongs_to_horizontal_screen" formatted="false">"Audio spectrum animation only belongs to horizontal screen layout"</string>
@@ -1009,6 +1013,7 @@
     <string name="ui_single_loop" formatted="false">"single loop"</string>
     <string name="ui_shuffle" formatted="false">"shuffle"</string>
     <string name="ui_list_loop" formatted="false">"List loop"</string>
+    <string name="ui_pause_after_track" formatted="false">"Pause after track"</string>
     <string name="ui_play_mode_2a61bc">"Play mode: %1$s"</string>
     <string name="ui_no_playable_audio_track_found" formatted="false">"No playable audio track found"</string>
     <string name="ui_player_not_connected" formatted="false">"Player not connected"</string>
@@ -1081,7 +1086,11 @@
     <string name="ui_unfiltered" formatted="false">"Unfiltered"</string>
     <string name="ui_return_to_first_page" formatted="false">"Return to first page"</string>
     <string name="ui_previous_page" formatted="false">"Previous page"</string>
-    <string name="ui_page">"Page %1$s"</string>
+    <string name="ui_go_to_page">Go to page</string>
+    <string name="ui_page_number">Page number</string>
+    <string name="ui_search_page_unavailable">This page is unavailable</string>
+    <string name="ui_page_out_of_range">Page out of range</string>
+    <string name="ui_page_of_total">"Page %1$d / %2$s"</string>
     <string name="ui_next_page" formatted="false">"Next page"</string>
     <string name="ui_popularity_order" formatted="false">"Popularity order"</string>
     <string name="ui_latest_sale" formatted="false">"latest sale"</string>
@@ -1094,10 +1103,7 @@
     <string name="ui_search_failed_please_try_again_later" formatted="false">"Search failed, please try again later"</string>
     <string name="ui_connection_timed_out_please_try_again_later" formatted="false">"Connection timed out, please try again later"</string>
     <string name="ui_network_connection_failed_please_check_the_network_and" formatted="false">"Network connection failed, please check the network and try again"</string>
-    <string name="ui_login_has_expired_please_log_in_again" formatted="false">"Login has expired, please log in again"</string>
     <string name="ui_access_is_restricted_please_try_again_later" formatted="false">"Access is restricted, please try again later"</string>
-    <string name="ui_request_failed_please_try_again_later" formatted="false">"Request failed, please try again later"</string>
-    <string name="ui_access_is_restricted_or_risk_control_is_triggered" formatted="false">"Access is restricted or risk control is triggered, please try again later."</string>
     <string name="ui_collected_works" formatted="false">"Collected works"</string>
     <string name="ui_saving_failed_please_try_again_later" formatted="false">"Saving failed, please try again later"</string>
     <string name="ui_page_translation" formatted="false">"Page translation"</string>
@@ -1112,6 +1118,9 @@
     <string name="ui_blocked_keywords" formatted="false">"Blocked keywords"</string>
     <string name="ui_filter_keywords_you_don_t_want_to_see" formatted="false">"Filter keywords you don’t want to see in search results"</string>
     <string name="ui_appearance" formatted="false">"Appearance"</string>
+    <string name="ui_bottom_navigation_order">Bottom navigation order</string>
+    <string name="ui_move_up">Move up</string>
+    <string name="ui_move_down">Move down</string>
     <string name="ui_adjust_theme_theme_color_and_playback_page_background" formatted="false">"Adjust theme, theme color and playback page background"</string>
     <string name="ui_playback" formatted="false">"Playback"</string>
     <string name="ui_manage_audio_output_and_fades" formatted="false">"Manage audio output and fades"</string>
@@ -1125,6 +1134,7 @@
     <string name="ui_about" formatted="false">"About"</string>
     <string name="ui_view_version_information_and_check_for_app_updates" formatted="false">"View version information and check for app updates"</string>
     <string name="ui_unable_to_obtain_read_and_write_permissions_for" formatted="false">"Unable to obtain read and write permissions for the download directory"</string>
+    <string name="ui_download_concurrency">Concurrent downloads (%1$d)</string>
     <string name="ui_download_catalog" formatted="false">"Download catalog"</string>
     <string name="ui_select_directory" formatted="false">"Select directory"</string>
     <string name="ui_reset_default" formatted="false">"reset default"</string>
@@ -1227,9 +1237,6 @@
     <string name="ui_font_shadow_sp">"Font-Shadow: %1$ssp"</string>
     <string name="ui_line_spacing_x">"Line spacing: %1$sx"</string>
     <string name="ui_display_area" formatted="false">"display area"</string>
-    <string name="ui_upper_1_4" formatted="false">"upper 1/4"</string>
-    <string name="ui_medium_1_4" formatted="false">"Medium 1/4"</string>
-    <string name="ui_next_1_4" formatted="false">"Next 1/4"</string>
     <string name="ui_block_keywords" formatted="false">"Block keywords"</string>
     <string name="ui_search_advanced_usage" formatted="false">"Search advanced usage"</string>
     <string name="ui_add_to" formatted="false">"Add to"</string>
@@ -1253,10 +1260,8 @@
     <string name="ui_failed_to_switch_download_directory" formatted="false">"Failed to switch download directory"</string>
     <string name="ui_unable_to_open_system_sound_settings" formatted="false">"Unable to open system sound settings"</string>
     <string name="ui_unable_to_start_model_download" formatted="false">"Unable to start model download"</string>
-    <string name="ui_api_key_failed_to_save" formatted="false">"API Key failed to save"</string>
-    <string name="ui_unable_to_fetch_deepseek_model_list" formatted="false">"Unable to fetch DeepSeek model list"</string>
+    <string name="ui_api_key_failed_to_save" formatted="false">Unable to save the DeepSeek API key.</string>
     <string name="ui_api_url_changed_enter_your_api_key_again" formatted="false">"API URL changed. Enter your API key again."</string>
-    <string name="ui_unable_to_fetch_model_list_7c8fa4" formatted="false">"Unable to fetch model list"</string>
     <string name="ui_translation_settings_saved" formatted="false">"Translation settings saved"</string>
     <string name="ui_check_for_updates_failed" formatted="false">"Check for updates failed"</string>
     <string name="ui_download_file_is_invalid" formatted="false">"Download file is invalid"</string>
@@ -1280,7 +1285,6 @@
     <string name="ui_asmr_one_request_failed_please_go_to_settings" formatted="false">"ASMR One request failed, please go to \"Settings → Service Status and Proxy\" and try to switch the mirror site and try again."</string>
     <string name="ui_the_current_site_connection_failed_please_try_switching" formatted="false">"The current site connection failed, please try switching to other sites"</string>
     <string name="ui_operation_failed_please_try_again_later" formatted="false">"Operation failed, please try again later"</string>
-    <string name="ui_login_status_has_expired_please_log_in_again" formatted="false">"Login status has expired. Please log in again and try again."</string>
     <string name="ui_access_is_currently_restricted_please_try_again_later" formatted="false">"Access is currently restricted, please try again later."</string>
     <string name="ui_no_relevant_content_found_please_check_and_try" formatted="false">"No relevant content found, please check and try again"</string>
     <string name="ui_the_request_is_too_frequent_please_try_again" formatted="false">"The request is too frequent, please try again later"</string>
@@ -1301,7 +1305,9 @@
     <string name="follow_system">System default</string>
     <string name="ui_add_to_my_lists">Add to my lists</string>
     <string name="ui_album_details">Album details</string>
-    <string name="ui_purchased_login_required">Sign in before searching purchased works</string>
+    <string name="ui_player_sound_effects">Sound effects</string>
+    <string name="ui_player_sleep_timer">Sleep timer</string>
+    <string name="ui_player_floating_lyrics">Floating subtitles</string>
     <string name="ui_trial_zip">Trial download (ZIP)</string>
     <string name="ui_translation_service_name">%1$s translation service</string>
     <string name="ui_http_message_action">%1$s. %2$s</string>
@@ -1317,4 +1323,87 @@
     <string name="eq_tapping_crisp">Tapping – Crisp</string>
     <string name="eq_tapping_dull">Tapping – Dull</string>
     <string name="eq_vocal">Vocal</string>
+    <string name="ui_floating_lyrics_background_transparency">Background transparency: %1$d%%</string>
+    <string name="cloud_local">Local</string>
+    <string name="cloud_remote">Cloud</string>
+    <string name="cloud_login">Log in</string>
+    <string name="cloud_login_again">Log in again</string>
+    <string name="cloud_logout">Log out</string>
+    <string name="cloud_username">Username</string>
+    <string name="cloud_password">Password</string>
+    <string name="cloud_sync">Sync</string>
+    <string name="cloud_liked">Liked works</string>
+    <string name="cloud_marked">Marked works</string>
+    <string name="cloud_add_to_playlist">ASMR.one playlists</string>
+    <string name="cloud_create">Create cloud playlist</string>
+    <string name="cloud_subscribe">Follow playlist</string>
+    <string name="cloud_unsubscribe">Unfollow playlist</string>
+    <string name="cloud_playlist_name">Playlist name</string>
+    <string name="cloud_playlist_link">Playlist link or ID</string>
+    <string name="cloud_rename">Rename cloud playlist</string>
+    <string name="cloud_delete">Delete cloud playlist</string>
+    <string name="cloud_delete_confirm">Delete cloud playlist “%1$s”?</string>
+    <string name="cloud_work_count">%1$d works</string>
+    <string name="cloud_empty">No works</string>
+    <string name="cloud_load_more">Load more</string>
+    <string name="cloud_playlists">Playlists</string>
+    <string name="cloud_back">Back to playlists</string>
+    <string name="cloud_all">All</string>
+    <string name="cloud_private">Private</string>
+    <string name="cloud_unlisted">Unlisted</string>
+    <string name="cloud_public">Public</string>
+    <string name="cloud_remove_work">Remove work</string>
+    <string name="cloud_listening_history">History</string>
+    <string name="cloud_listening_status">Listening status</string>
+    <string name="cloud_progress_unmarked">Unmarked</string>
+    <string name="cloud_work_not_found">Work not found on ASMR.one</string>
+    <string name="cloud_progress_marked">Want to listen</string>
+    <string name="cloud_progress_listening">Listening</string>
+    <string name="cloud_progress_listened">Listened</string>
+    <string name="cloud_progress_replay">Listen again</string>
+    <string name="cloud_progress_postponed">Postponed</string>
+    <string name="cloud_login_required">Please log in to ASMR.one again</string>
+    <string name="cloud_write_uncertain">Result unknown. Refresh playlists before retrying</string>
+    <string name="cloud_network_error">Unable to connect to ASMR.one</string>
+    <string name="cloud_rate_limited">Too many requests. Try again later</string>
+    <string name="cloud_access_denied">ASMR.one access denied</string>
+    <string name="cloud_operation_failed">Operation failed. Refresh and try again</string>
+    <string name="cloud_invalid_credentials">Incorrect username or password</string>
+    <string name="cloud_account">ASMR.one account</string>
+    <string name="cloud_switch_source">Switch local and cloud</string>
+    <string name="cloud_login_to_site">Log in to ASMR.one</string>
+    <string name="cloud_added_to_list">Added to “%1$s”</string>
+    <string name="cloud_removed_from_list">Removed from “%1$s”</string>
+    <string name="cloud_saved_pending">Saved to the sync queue</string>
+    <string name="cloud_sync_to_site">Sync to ASMR.one</string>
+    <string name="cloud_sync_group_title">Sync “%1$s” to ASMR.one</string>
+    <string name="cloud_group_new_list">Create a cloud list</string>
+    <string name="cloud_group_queued">Submitted %1$d works for syncing</string>
+    <string name="cloud_group_partial">Submitted %1$d works; %2$d unmatched</string>
+    <string name="cloud_group_no_match">No works could be synced (%1$d unmatched)</string>
+    <string name="ui_subtitle_stamp" formatted="false">"CHS"</string>
+    <string name="ui_lyrics_area_full" formatted="false">"Full"</string>
+    <string name="ui_lyrics_area_top" formatted="false">"Top ¼"</string>
+    <string name="ui_lyrics_area_middle" formatted="false">"Mid ¼"</string>
+    <string name="ui_lyrics_area_bottom" formatted="false">"Bottom ¼"</string>
+    <string name="storage_mode">Storage mode</string>
+    <string name="storage_local">Local storage</string>
+    <string name="webdav_address">WebDAV address</string>
+    <string name="webdav_browse">Browse</string>
+    <string name="webdav_use_folder">Use folder</string>
+    <string name="webdav_connection_failed">Could not open the WebDAV folder</string>
+    <string name="library_busy">Try again after the current file operation finishes</string>
+    <string name="webdav_switch_failed">Could not switch libraries</string>
+    <string name="nas_library">NAS library</string>
+    <string name="remote_service">Remote service</string>
+    <string name="service_error">%1$s: %2$s</string>
+    <string name="request_authentication_failed">Request authentication failed.</string>
+    <string name="request_failed_status">Request failed (%1$d).</string>
+    <string name="dlsite_session_expired">Your DLsite session expired. Sign in to DLsite again.</string>
+    <string name="model_key_authentication_failed">API key rejected.</string>
+    <string name="model_key_access_denied">Access denied. Check key permissions.</string>
+    <string name="model_list_error">%1$s models: %2$s</string>
+    <string name="search_source_error">%1$s search failed: %2$s</string>
+    <string name="retry_later">Try again later.</string>
+    <string name="dlsite_purchased">DLsite purchases</string>
 </resources>

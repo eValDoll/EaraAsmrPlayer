@@ -5,9 +5,11 @@ import androidx.media3.common.MediaItem
 import androidx.room.Room
 import androidx.room.withTransaction
 import com.asmr.player.data.local.db.AppDatabase
+import com.asmr.player.data.local.db.dao.saveSelectedOnlineSubtitleSources
 import com.asmr.player.data.local.db.AppDatabaseMigrations
 import com.asmr.player.data.local.db.removeManualCoverColumnForLegacySchema
 import com.asmr.player.data.local.db.entities.AlbumEntity
+import com.asmr.player.data.local.db.entities.RemoteSubtitleSourceEntity
 import com.asmr.player.data.local.db.entities.SubtitleEntity
 import com.asmr.player.data.local.db.entities.TrackEntity
 import com.asmr.player.subtitle.GeneratedSubtitleFileExporter
@@ -27,6 +29,9 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -153,6 +158,34 @@ class LyricsPersistenceTest {
         database.trackDao().insertAutoSubtitles(alreadyReadFile)
 
         assertTrue(database.trackDao().getSubtitlesForTrack(trackId).isEmpty())
+    }
+
+    @Test
+    fun savingOnlineTrackAgain_restoresOnlySelectedRemoteSubtitles() = runBlocking {
+        val dao = database.trackDao()
+        val track = TrackEntity(albumId = albumId, title = "在线音轨", path = "https://example.org/audio.mp3")
+        val oldId = dao.insertTrack(track)
+        dao.insertAutoSubtitles(listOf(caption("在线字幕").copy(trackId = oldId)))
+        dao.deleteSubtitlesByUser(listOf(oldId, trackId))
+        dao.deleteTrackById(oldId)
+        val newId = dao.insertTrack(track)
+        val subtitles = listOf(caption("在线字幕").copy(trackId = newId))
+        dao.insertAutoSubtitles(subtitles)
+        assertTrue(dao.getSubtitlesForTrack(newId).isEmpty())
+
+        val source = RemoteSubtitleSourceEntity(trackId = newId, url = "https://example.org/audio.vtt", language = "ja", ext = "vtt")
+        database.saveSelectedOnlineSubtitleSources(listOf(source))
+        assertEquals(source.url, database.remoteSubtitleSourceDao().getSourcesForTrackOnce(newId).single().url)
+        assertFalse(dao.isSubtitleAutoImportBlocked(track.path))
+        assertTrue(dao.isSubtitleAutoImportBlocked(audio.absolutePath))
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            assertEquals(source.url, chain.request().url.toString())
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body("WEBVTT\n\n00:00:00.000 --> 00:00:01.000\n在线字幕\n".toResponseBody()).build()
+        }.build()
+        val onlineItem = MediaItem.Builder().setMediaId(track.path).setUri(track.path).build()
+        assertEquals("在线字幕", createLoader(client).load(onlineItem).lyrics.single().text)
+        assertEquals("在线字幕", dao.getSubtitlesForTrack(newId).single().text)
     }
 
     @Test
@@ -335,10 +368,13 @@ class LyricsPersistenceTest {
     private fun openDatabase() {
         database = Room.databaseBuilder(context, AppDatabase::class.java, databaseName)
             .allowMainThreadQueries().addMigrations(AppDatabaseMigrations.MIGRATION_34_35, AppDatabaseMigrations.MIGRATION_35_36, AppDatabaseMigrations.MIGRATION_36_37, AppDatabaseMigrations.MIGRATION_37_38).build()
-        loader = LyricsLoader(database, database.trackDao(), database.albumDao(), database.remoteSubtitleSourceDao(),
-            ManualLyricsSourceRepository(database.manualLyricsSourceDao(), context),
-            OkHttpClient.Builder().addInterceptor { error("本地字幕测试不应访问网络") }.build(), context)
+        loader = createLoader(OkHttpClient.Builder().addInterceptor { error("本地字幕测试不应访问网络") }.build())
     }
+
+    private fun createLoader(client: OkHttpClient) = LyricsLoader(
+        database, database.trackDao(), database.albumDao(), database.remoteSubtitleSourceDao(),
+        ManualLyricsSourceRepository(database.manualLyricsSourceDao(), context), client, context
+    )
 
     private fun caption(text: String) = SubtitleEntity(trackId = trackId, startMs = 0, endMs = 1000, text = text)
     private fun mediaItem(file: File) = MediaItem.Builder().setMediaId(file.absolutePath).setUri(file.absolutePath).build()

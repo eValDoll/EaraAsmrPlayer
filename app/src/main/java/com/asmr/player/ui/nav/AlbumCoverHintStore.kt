@@ -4,6 +4,7 @@ import com.asmr.player.i18n.appString
 import com.asmr.player.R
 
 import com.asmr.player.domain.model.Album
+import com.asmr.player.domain.model.CollectionAvailability
 
 /**
  * 轻量内存存储：在列表点击进入专辑详情时，记录列表已知的首屏信息，
@@ -88,7 +89,8 @@ object AlbumCoverHintStore {
         hasAsmrOne: Boolean = false,
         description: String? = null,
         hasResolvedDlsiteInfo: Boolean = false,
-        localAlbum: Album? = null
+        localAlbum: Album? = null,
+        collectionAvailability: CollectionAvailability? = null
     ) {
         val hint = AlbumCoverHint(
             title = title?.trim().orEmpty(),
@@ -110,7 +112,8 @@ object AlbumCoverHintStore {
             hasAsmrOne = hasAsmrOne,
             description = description?.trim().orEmpty(),
             hasResolvedDlsiteInfo = hasResolvedDlsiteInfo,
-            localAlbum = localAlbum
+            localAlbum = localAlbum,
+            collectionAvailability = collectionAvailability
         )
         if (hint.isBlank()) return
         storeHint(albumId ?: 0L, hint.rjCode, hint)
@@ -176,7 +179,8 @@ data class AlbumCoverHint(
     val hasAsmrOne: Boolean,
     val description: String,
     val hasResolvedDlsiteInfo: Boolean,
-    val localAlbum: Album?
+    val localAlbum: Album?,
+    val collectionAvailability: CollectionAvailability? = null
 ) {
     fun isBlank(): Boolean {
         return title.isBlank() &&

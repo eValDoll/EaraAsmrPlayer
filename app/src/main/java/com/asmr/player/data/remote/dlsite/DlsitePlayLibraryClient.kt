@@ -41,18 +41,9 @@ class DlsitePlayLibraryClient @Inject constructor(
         return withContext(Dispatchers.IO) {
             val all = ensureLibraryCached()
             val filtered = filterByKeyword(all, keyword)
-            val safePage = page.coerceAtLeast(1)
-            val start = (safePage - 1) * pageSize
-            val end = (start + pageSize).coerceAtMost(filtered.size)
-            val items = if (start in 0..filtered.size && start < end) filtered.subList(start, end) else emptyList()
-            val canGoNext = end < filtered.size
-            PurchasedSearchPage(
-                items = items,
-                page = safePage,
-                pageSize = pageSize,
-                totalCount = filtered.size,
-                canGoNext = canGoNext
-            )
+            val start = ((page.coerceAtLeast(1) - 1L) * pageSize).coerceAtMost(filtered.size.toLong()).toInt()
+            val end = start + minOf(pageSize, filtered.size - start)
+            PurchasedSearchPage(items = filtered.subList(start, end), totalCount = filtered.size)
         }
     }
 
@@ -71,7 +62,7 @@ class DlsitePlayLibraryClient @Inject constructor(
         
         if (cookie.isBlank()) {
             android.util.Log.e(TAG, "No play cookie available. Login required.")
-            throw IllegalStateException(appString(R.string.ui_please_log_in_to_dlsite_first_requires_cookies))
+            throw IllegalStateException(appString(R.string.ui_please_log_in_to_dlsite_before_using_purchased))
         }
 
         android.util.Log.d(TAG, "Fetching sales...")
@@ -147,7 +138,7 @@ class DlsitePlayLibraryClient @Inject constructor(
         requestClient.newCall(request).execute().use { resp ->
             if (!resp.isSuccessful) {
                 if (resp.code == 401) {
-                    throw IllegalStateException(appString(R.string.ui_authentication_of_the_purchased_library_failed_401_please))
+                    throw IllegalStateException(appString(R.string.dlsite_session_expired))
                 }
                 throw IllegalStateException(appString(R.string.ui_failed_to_obtain_purchased_list, resp.code))
             }
@@ -192,7 +183,7 @@ class DlsitePlayLibraryClient @Inject constructor(
             requestClient.newCall(reqBuilder.build()).execute().use { resp ->
                     if (!resp.isSuccessful) {
                         if (resp.code == 401) {
-                            throw IllegalStateException(appString(R.string.ui_authentication_of_the_purchased_library_failed_401_please))
+                            throw IllegalStateException(appString(R.string.dlsite_session_expired))
                         }
                         return@use
                     }
@@ -341,8 +332,5 @@ class DlsitePlayLibraryClient @Inject constructor(
 
 data class PurchasedSearchPage(
     val items: List<Album>,
-    val page: Int,
-    val pageSize: Int,
-    val totalCount: Int,
-    val canGoNext: Boolean
+    val totalCount: Int
 )

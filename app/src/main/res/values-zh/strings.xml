@@ -16,7 +16,6 @@
     <string name="ui_login_cookie_not_obtained" formatted="false">"未获取到登录 Cookie"</string>
     <string name="ui_the_work_number_changed_try_syncing_again" formatted="false">"作品编号已变更，请重试云同步"</string>
     <string name="ui_please_log_in_to_dlsite_first_requires_cookies" formatted="false">"请先登录 DLsite（需要 play.dlsite.com 的 Cookie）"</string>
-    <string name="ui_authentication_of_the_purchased_library_failed_401_please" formatted="false">"已购库鉴权失败（401），请重新登录 DLsite"</string>
     <string name="ui_failed_to_obtain_purchased_list">"获取已购列表失败（%1$s）"</string>
     <string name="ui_dlsite_play_failed_to_obtain_signature">"DLsite Play 获取签名失败（%1$s）"</string>
     <string name="ui_dlsite_play_obtains_signature_and_returns_empty" formatted="false">"DLsite Play 获取签名返回为空"</string>
@@ -80,8 +79,6 @@
     <string name="ui_muffled_sound_wrapping_feeling" formatted="false">"闷声包裹感"</string>
     <string name="ui_phone_tone" formatted="false">"电话音"</string>
     <string name="ui_narrowband_call_feeling" formatted="false">"窄带通话感"</string>
-    <string name="ui_the_certification_has_expired_please_log_in_again" formatted="false">"认证已过期，请重新登录"</string>
-    <string name="ui_access_denied" formatted="false">"访问被拒绝"</string>
     <string name="ui_the_server_is_out_of_service_please_try" formatted="false">"服务器开小差了，请稍后重试"</string>
     <string name="ui_network_connection_failed_please_check_the_network" formatted="false">"网络连接失败，请检查网络"</string>
     <string name="ui_included" formatted="false">"收录"</string>
@@ -137,6 +134,7 @@
     <string name="ui_playback_controls" formatted="false">"播放控制"</string>
     <string name="ui_used_for_background_playback_control_and_lock_screen" formatted="false">"用于后台播放控制与锁屏媒体面板"</string>
     <string name="ui_no_lyrics_yet" formatted="false">"暂无歌词"</string>
+    <string name="ui_refresh_lyrics">重新加载字幕</string>
     <string name="ui_balance_inquiry_canceled" formatted="false">"余额查询已取消"</string>
     <string name="ui_no_subtitles_available_for_export" formatted="false">"没有可导出的字幕"</string>
     <string name="ui_the_subtitle_file_was_moved_or_deleted" formatted="false">"字幕文件已移动或删除"</string>
@@ -370,9 +368,7 @@
     <string name="ui_unable_to_save_deepseek_model" formatted="false">"DeepSeek 模型保存失败"</string>
     <string name="ui_unable_to_save_translation_settings" formatted="false">"翻译配置保存失败"</string>
     <string name="ui_enter_an_api_key_first" formatted="false">"请先输入 API Key"</string>
-    <string name="ui_model_list_authentication_failed_check_your_api_key" formatted="false">"模型列表认证失败，请检查 API Key"</string>
     <string name="ui_this_service_does_not_provide_a_model_list" formatted="false">"此服务不支持模型列表，可手动输入模型"</string>
-    <string name="ui_unable_to_fetch_model_list">"模型列表拉取失败（%1$s）"</string>
     <string name="ui_invalid_model_list_format" formatted="false">"模型列表格式无效"</string>
     <string name="ui_this_service_returned_no_available_models" formatted="false">"此服务未返回可用模型"</string>
     <string name="ui_google_has_detected_abnormal_traffic_on_the_current" formatted="false">"Google 检测到当前网络异常流量，请检查代理或稍后再试"</string>
@@ -601,6 +597,11 @@
     <string name="ui_canceled" formatted="false">"已取消"</string>
     <string name="ui_exception" formatted="false">"异常中断"</string>
     <string name="ui_processing" formatted="false">"处理中"</string>
+    <string name="ui_nas_upload_progress">上传至 NAS %1$d%%</string>
+    <string name="ui_finalizing_download">正在入库</string>
+    <string name="ui_extracting_archive">正在解压</string>
+    <string name="ui_uploaded_to_nas">已上传至 NAS</string>
+    <string name="ui_awaiting_nas">等待 NAS 确认</string>
     <string name="ui_downloading" formatted="false">"下载中"</string>
     <string name="ui_waiting" formatted="false">"等待中"</string>
     <string name="ui_local_subtitles" formatted="false">"本地字幕"</string>
@@ -711,6 +712,8 @@
     <string name="ui_selected" formatted="false">"已选择"</string>
     <string name="ui_remove_custom_cover" formatted="false">"取消指定封面"</string>
     <string name="ui_set_as_cover" formatted="false">"设为封面"</string>
+    <string name="ui_expand_actions">展开操作</string>
+    <string name="ui_collapse_actions">收起操作</string>
     <string name="ui_more_actions" formatted="false">"更多操作"</string>
     <string name="ui_download" formatted="false">"下载"</string>
     <string name="ui_add_to_play_queue" formatted="false">"添加到播放队列"</string>
@@ -852,6 +855,7 @@
     <string name="ui_society">"社团 %1$s"</string>
     <string name="ui_exclude_tag">"排除标签 %1$s"</string>
     <string name="ui_scanning_local_library" formatted="false">"正在扫描本地库"</string>
+    <string name="ui_scanning_nas">正在扫描 NAS</string>
     <string name="ui_cloud_sync_in_progress" formatted="false">"正在云同步"</string>
     <string name="ui_progress">"进度 %1$s/%2$s"</string>
     <string name="ui_scanning">"正在扫描：%1$s"</string>
@@ -883,6 +887,7 @@
     <string name="ui_this_directory_contains_an_existing_scan_directory_please" formatted="false">"该目录包含了现有的扫描目录，请先移除子目录"</string>
     <string name="ui_scan_directory_added" formatted="false">"已添加扫描目录"</string>
     <string name="ui_refresh_local" formatted="false">"刷新本地"</string>
+    <string name="ui_refresh_nas">刷新 NAS</string>
     <string name="ui_scan_completed" formatted="false">"扫描完成"</string>
     <string name="ui_scan_canceled" formatted="false">"已取消扫描"</string>
     <string name="ui_scan_failed">"扫描失败：%1$s"</string>
@@ -951,7 +956,6 @@
     <string name="ui_slice_play" formatted="false">"切片播放"</string>
     <string name="ui_play_mode" formatted="false">"播放模式"</string>
     <string name="ui_fast_forward_10_seconds" formatted="false">"快进10秒"</string>
-    <string name="ui_there_are_no_synchronized_lyrics_in_the_current" formatted="false">"当前音频暂无同步歌词"</string>
     <string name="ui_long_press_to_adjust_volume" formatted="false">"长按调整音量"</string>
     <string name="ui_volume" formatted="false">"音量"</string>
     <string name="ui_play_queue" formatted="false">"播放队列"</string>
@@ -964,7 +968,7 @@
     <string name="ui_set_as_current" formatted="false">"设为当前"</string>
     <string name="ui_set_to_0" formatted="false">"设为 0"</string>
     <string name="ui_set_to_end" formatted="false">"设为末尾"</string>
-    <string name="ui_manually_bind_lyrics" formatted="false">"手动绑定歌词"</string>
+    <string name="ui_replace_lyrics" formatted="false">"替换歌词"</string>
     <string name="ui_add_lyrics" formatted="false">"添加歌词"</string>
     <string name="ui_play_queue_animation_only_belongs_to_tablet_horizontal" formatted="false">"播放队列动效只属于平板横屏布局"</string>
     <string name="ui_audio_spectrum_animation_only_belongs_to_horizontal_screen" formatted="false">"音频频谱动效只属于横屏布局"</string>
@@ -1009,6 +1013,7 @@
     <string name="ui_single_loop" formatted="false">"单曲循环"</string>
     <string name="ui_shuffle" formatted="false">"随机播放"</string>
     <string name="ui_list_loop" formatted="false">"列表循环"</string>
+    <string name="ui_pause_after_track" formatted="false">"播完暂停"</string>
     <string name="ui_play_mode_2a61bc">"播放模式：%1$s"</string>
     <string name="ui_no_playable_audio_track_found" formatted="false">"未找到可播放的音轨"</string>
     <string name="ui_player_not_connected" formatted="false">"播放器未连接"</string>
@@ -1081,7 +1086,11 @@
     <string name="ui_unfiltered" formatted="false">"未筛选"</string>
     <string name="ui_return_to_first_page" formatted="false">"回到第一页"</string>
     <string name="ui_previous_page" formatted="false">"上一页"</string>
-    <string name="ui_page">"第 %1$s 页"</string>
+    <string name="ui_go_to_page">跳转到页码</string>
+    <string name="ui_page_number">页码</string>
+    <string name="ui_search_page_unavailable">此页暂不可用</string>
+    <string name="ui_page_out_of_range">页码超出范围</string>
+    <string name="ui_page_of_total">"第 %1$d / %2$s 页"</string>
     <string name="ui_next_page" formatted="false">"下一页"</string>
     <string name="ui_popularity_order" formatted="false">"人气顺序"</string>
     <string name="ui_latest_sale" formatted="false">"最新发售"</string>
@@ -1094,10 +1103,7 @@
     <string name="ui_search_failed_please_try_again_later" formatted="false">"搜索失败，请稍后重试"</string>
     <string name="ui_connection_timed_out_please_try_again_later" formatted="false">"连接超时，请稍后重试"</string>
     <string name="ui_network_connection_failed_please_check_the_network_and" formatted="false">"网络连接失败，请检查网络后重试"</string>
-    <string name="ui_login_has_expired_please_log_in_again" formatted="false">"登录已过期，请重新登录"</string>
     <string name="ui_access_is_restricted_please_try_again_later" formatted="false">"访问受限，请稍后再试"</string>
-    <string name="ui_request_failed_please_try_again_later" formatted="false">"请求失败，请稍后重试"</string>
-    <string name="ui_access_is_restricted_or_risk_control_is_triggered" formatted="false">"访问受限或触发风控，请稍后再试"</string>
     <string name="ui_collected_works" formatted="false">"已收录作品"</string>
     <string name="ui_saving_failed_please_try_again_later" formatted="false">"保存失败，请稍后重试"</string>
     <string name="ui_page_translation" formatted="false">"页面翻译"</string>
@@ -1112,6 +1118,9 @@
     <string name="ui_blocked_keywords" formatted="false">"屏蔽词"</string>
     <string name="ui_filter_keywords_you_don_t_want_to_see" formatted="false">"过滤搜索结果中不想看到的关键词"</string>
     <string name="ui_appearance" formatted="false">"外观"</string>
+    <string name="ui_bottom_navigation_order">底部导航栏排序</string>
+    <string name="ui_move_up">上移</string>
+    <string name="ui_move_down">下移</string>
     <string name="ui_adjust_theme_theme_color_and_playback_page_background" formatted="false">"调整主题、主题色与播放页背景"</string>
     <string name="ui_playback" formatted="false">"播放设置"</string>
     <string name="ui_manage_audio_output_and_fades" formatted="false">"管理音频输出与淡入淡出"</string>
@@ -1125,6 +1134,7 @@
     <string name="ui_about" formatted="false">"关于"</string>
     <string name="ui_view_version_information_and_check_for_app_updates" formatted="false">"查看版本信息并检查应用更新"</string>
     <string name="ui_unable_to_obtain_read_and_write_permissions_for" formatted="false">"无法获取下载目录读写权限"</string>
+    <string name="ui_download_concurrency">下载并发数（%1$d）</string>
     <string name="ui_download_catalog" formatted="false">"下载目录"</string>
     <string name="ui_select_directory" formatted="false">"选择目录"</string>
     <string name="ui_reset_default" formatted="false">"重置默认"</string>
@@ -1227,9 +1237,6 @@
     <string name="ui_font_shadow_sp">"字体阴影: %1$ssp"</string>
     <string name="ui_line_spacing_x">"行间距: %1$sx"</string>
     <string name="ui_display_area" formatted="false">"显示区域"</string>
-    <string name="ui_upper_1_4" formatted="false">"上1/4"</string>
-    <string name="ui_medium_1_4" formatted="false">"中1/4"</string>
-    <string name="ui_next_1_4" formatted="false">"下1/4"</string>
     <string name="ui_block_keywords" formatted="false">"屏蔽关键词"</string>
     <string name="ui_search_advanced_usage" formatted="false">"搜索高级用法"</string>
     <string name="ui_add_to" formatted="false">"添加"</string>
@@ -1253,10 +1260,8 @@
     <string name="ui_failed_to_switch_download_directory" formatted="false">"切换下载目录失败"</string>
     <string name="ui_unable_to_open_system_sound_settings" formatted="false">"无法打开系统音效设置"</string>
     <string name="ui_unable_to_start_model_download" formatted="false">"无法开始模型下载"</string>
-    <string name="ui_api_key_failed_to_save" formatted="false">"API Key 保存失败"</string>
-    <string name="ui_unable_to_fetch_deepseek_model_list" formatted="false">"DeepSeek 模型列表拉取失败"</string>
+    <string name="ui_api_key_failed_to_save" formatted="false">DeepSeek API Key 保存失败</string>
     <string name="ui_api_url_changed_enter_your_api_key_again" formatted="false">"API 地址已更改，请重新输入 API Key"</string>
-    <string name="ui_unable_to_fetch_model_list_7c8fa4" formatted="false">"模型列表拉取失败"</string>
     <string name="ui_translation_settings_saved" formatted="false">"翻译配置已保存"</string>
     <string name="ui_check_for_updates_failed" formatted="false">"检查更新失败"</string>
     <string name="ui_download_file_is_invalid" formatted="false">"下载文件无效"</string>
@@ -1280,7 +1285,6 @@
     <string name="ui_asmr_one_request_failed_please_go_to_settings" formatted="false">"ASMR One 请求失败，请前往“设置 → 服务状态与代理”尝试切换镜像站点后重试"</string>
     <string name="ui_the_current_site_connection_failed_please_try_switching" formatted="false">"当前站点连接失败，请尝试切换其他站点"</string>
     <string name="ui_operation_failed_please_try_again_later" formatted="false">"操作失败，请稍后重试"</string>
-    <string name="ui_login_status_has_expired_please_log_in_again" formatted="false">"登录状态已失效，请重新登录后重试"</string>
     <string name="ui_access_is_currently_restricted_please_try_again_later" formatted="false">"当前访问受限，请稍后再试"</string>
     <string name="ui_no_relevant_content_found_please_check_and_try" formatted="false">"未找到相关内容，请检查后重试"</string>
     <string name="ui_the_request_is_too_frequent_please_try_again" formatted="false">"请求过于频繁，请稍后再试"</string>
@@ -1301,7 +1305,9 @@
     <string name="follow_system">跟随系统</string>
     <string name="ui_add_to_my_lists">添加到我的列表</string>
     <string name="ui_album_details">专辑详情</string>
-    <string name="ui_purchased_login_required">请先登录后再使用“已购”搜索</string>
+    <string name="ui_player_sound_effects">音效</string>
+    <string name="ui_player_sleep_timer">定时</string>
+    <string name="ui_player_floating_lyrics">悬浮字幕</string>
     <string name="ui_trial_zip">试听下载 (ZIP)</string>
     <string name="ui_translation_service_name">%1$s 翻译服务</string>
     <string name="ui_http_message_action">%1$s。%2$s</string>
@@ -1317,4 +1323,87 @@
     <string name="eq_tapping_crisp">拍打-清脆 (Tapping-Crisp)</string>
     <string name="eq_tapping_dull">拍打-沉闷 (Tapping-Dull)</string>
     <string name="eq_vocal">人声增强 (Vocal)</string>
+    <string name="ui_floating_lyrics_background_transparency">背景透明度：%1$d%%</string>
+    <string name="cloud_local">本地</string>
+    <string name="cloud_remote">云端</string>
+    <string name="cloud_login">登录</string>
+    <string name="cloud_login_again">重新登录</string>
+    <string name="cloud_logout">退出登录</string>
+    <string name="cloud_username">用户名</string>
+    <string name="cloud_password">密码</string>
+    <string name="cloud_sync">同步</string>
+    <string name="cloud_liked">我喜欢的</string>
+    <string name="cloud_marked">我标记的</string>
+    <string name="cloud_add_to_playlist">ASMR.one 播放列表</string>
+    <string name="cloud_create">新建云端播放列表</string>
+    <string name="cloud_subscribe">收藏播放列表</string>
+    <string name="cloud_unsubscribe">取消收藏播放列表</string>
+    <string name="cloud_playlist_name">播放列表名称</string>
+    <string name="cloud_playlist_link">播放列表链接或 ID</string>
+    <string name="cloud_rename">重命名云端播放列表</string>
+    <string name="cloud_delete">删除云端播放列表</string>
+    <string name="cloud_delete_confirm">删除云端播放列表「%1$s」？</string>
+    <string name="cloud_work_count">%1$d 部作品</string>
+    <string name="cloud_empty">暂无作品</string>
+    <string name="cloud_load_more">加载更多</string>
+    <string name="cloud_playlists">播放列表</string>
+    <string name="cloud_back">返回播放列表</string>
+    <string name="cloud_all">全部</string>
+    <string name="cloud_private">私享</string>
+    <string name="cloud_unlisted">不公开</string>
+    <string name="cloud_public">公开</string>
+    <string name="cloud_remove_work">移出作品</string>
+    <string name="cloud_listening_history">收听记录</string>
+    <string name="cloud_listening_status">收听状态</string>
+    <string name="cloud_progress_unmarked">未标记</string>
+    <string name="cloud_work_not_found">ASMR.one 上未找到该作品</string>
+    <string name="cloud_progress_marked">想听</string>
+    <string name="cloud_progress_listening">在听</string>
+    <string name="cloud_progress_listened">听过</string>
+    <string name="cloud_progress_replay">重听</string>
+    <string name="cloud_progress_postponed">搁置</string>
+    <string name="cloud_login_required">请重新登录 ASMR.one</string>
+    <string name="cloud_write_uncertain">结果未知，请刷新播放列表后再重试</string>
+    <string name="cloud_network_error">无法连接 ASMR.one</string>
+    <string name="cloud_rate_limited">请求过于频繁，请稍后重试</string>
+    <string name="cloud_access_denied">ASMR.one 访问被拒绝</string>
+    <string name="cloud_operation_failed">操作失败，请刷新后重试</string>
+    <string name="cloud_invalid_credentials">用户名或密码错误</string>
+    <string name="cloud_account">ASMR.one 账号</string>
+    <string name="cloud_switch_source">切换本地与云端</string>
+    <string name="cloud_login_to_site">登录 ASMR.one</string>
+    <string name="cloud_added_to_list">已加入「%1$s」</string>
+    <string name="cloud_removed_from_list">已移出「%1$s」</string>
+    <string name="cloud_saved_pending">已保存到同步队列</string>
+    <string name="cloud_sync_to_site">同步到 ASMR.one</string>
+    <string name="cloud_sync_group_title">同步「%1$s」到 ASMR.one</string>
+    <string name="cloud_group_new_list">新建云端列表</string>
+    <string name="cloud_group_queued">已提交 %1$d 部作品，正在同步</string>
+    <string name="cloud_group_partial">已提交 %1$d 部作品，%2$d 部未匹配</string>
+    <string name="cloud_group_no_match">未找到可同步的作品（%1$d 部未匹配）</string>
+    <string name="ui_subtitle_stamp" formatted="false">"字幕"</string>
+    <string name="ui_lyrics_area_full" formatted="false">"全屏"</string>
+    <string name="ui_lyrics_area_top" formatted="false">"上1/4"</string>
+    <string name="ui_lyrics_area_middle" formatted="false">"中1/4"</string>
+    <string name="ui_lyrics_area_bottom" formatted="false">"下1/4"</string>
+    <string name="storage_mode">存储模式</string>
+    <string name="storage_local">本地存储</string>
+    <string name="webdav_address">WebDAV 地址</string>
+    <string name="webdav_browse">浏览</string>
+    <string name="webdav_use_folder">使用此目录</string>
+    <string name="webdav_connection_failed">无法打开 WebDAV 目录</string>
+    <string name="library_busy">请在当前文件操作结束后切换</string>
+    <string name="webdav_switch_failed">存储模式切换失败</string>
+    <string name="nas_library">NAS 媒体库</string>
+    <string name="remote_service">远程服务</string>
+    <string name="service_error">%1$s：%2$s</string>
+    <string name="request_authentication_failed">请求未通过身份验证</string>
+    <string name="request_failed_status">请求失败（%1$d）</string>
+    <string name="dlsite_session_expired">登录状态已失效，请重新登录 DLsite</string>
+    <string name="model_key_authentication_failed">认证失败，请检查 API Key</string>
+    <string name="model_key_access_denied">访问被拒绝，请检查 API Key 权限</string>
+    <string name="model_list_error">%1$s 模型列表加载失败：%2$s</string>
+    <string name="search_source_error">%1$s 搜索失败：%2$s</string>
+    <string name="retry_later">请稍后重试</string>
+    <string name="dlsite_purchased">DLsite 已购</string>
 </resources>

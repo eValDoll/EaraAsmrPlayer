@@ -28,6 +28,7 @@ import com.asmr.player.data.remote.NetworkHeaders
 import com.asmr.player.data.remote.NetworkRouteManager
 import com.asmr.player.subtitle.DEEPSEEK_TRANSLATION_CONCURRENCY
 import com.asmr.player.util.MessageManager
+import com.asmr.player.util.AppErrorMessageFormatter
 import com.asmr.player.util.ASMR_ONE_SITE_FAILURE_MESSAGE
 import com.asmr.player.util.DlsiteAntiHotlink
 import com.asmr.player.util.JapaneseAsmrAntiHotlink
@@ -45,6 +46,16 @@ private val earaBackendHost: String?
 
 private fun isEaraBackendHost(host: String): Boolean =
     earaBackendHost?.let { host == it } == true
+
+internal fun networkServiceName(host: String): String = when {
+    host == "play.dlsite.com" -> "DLsite Play"
+    host == "dlsite.com" || host.endsWith(".dlsite.com") ||
+        host == "dlsite.jp" || host.endsWith(".dlsite.jp") -> "DLsite"
+    isEaraBackendHost(host) -> "Eara"
+    host == "api.deepseek.com" -> "DeepSeek"
+    host == "japaneseasmr.com" || host.endsWith(".japaneseasmr.com") -> "Japanese ASMR"
+    else -> appString(R.string.remote_service)
+}
 
 internal fun createDeepSeekDispatcher(): Dispatcher = Dispatcher().apply {
     maxRequests = DEEPSEEK_TRANSLATION_CONCURRENCY
@@ -143,14 +154,9 @@ object NetworkModule {
                 if (!response.isSuccessful && !suppressAutoErrorMessage) {
                     if (isAsmrOneRequest && response.code != 404) {
                         messageManager.showError(ASMR_ONE_SITE_FAILURE_MESSAGE)
-                    } else {
-                        when (response.code) {
-                            401 -> messageManager.showError(appString(R.string.ui_the_certification_has_expired_please_log_in_again))
-                            403 -> messageManager.showError(appString(R.string.ui_access_denied))
-                            404 -> {} // 忽略 404
-                            500, 502, 503, 504 -> messageManager.showError(appString(R.string.ui_the_server_is_out_of_service_please_try))
-                            else -> {}
-                        }
+                    } else if (response.code in setOf(401, 403, 429, 500, 502, 503, 504)) {
+                        val reason = AppErrorMessageFormatter.httpFailureReason(response.code)
+                        messageManager.showError(appString(R.string.service_error, networkServiceName(host), reason))
                     }
                 }
                 response
@@ -162,7 +168,11 @@ object NetworkModule {
                         if (isAsmrOneRequest) {
                             ASMR_ONE_SITE_FAILURE_MESSAGE
                         } else {
-                            appString(R.string.ui_network_connection_failed_please_check_the_network)
+                            appString(
+                                R.string.service_error,
+                                networkServiceName(host),
+                                appString(R.string.ui_network_connection_failed_please_check_the_network)
+                            )
                         }
                     )
                 }

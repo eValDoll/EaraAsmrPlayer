@@ -1,20 +1,18 @@
 package com.asmr.player.data.remote.download
 
 import android.content.Context
-import androidx.work.*
+import android.net.Uri
+import com.asmr.player.nas.LibraryWorkspace
 import com.asmr.player.data.local.db.entities.DownloadItemEntity
+import com.asmr.player.util.SubtitleEntry
 import java.io.File
 import java.io.FileOutputStream
-import java.io.InputStream
 import java.nio.charset.Charset
+import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
-
-private fun File.copyFrom(input: InputStream) {
-    parentFile?.mkdirs()
-    FileOutputStream(this).use { output ->
-        input.copyTo(output)
-    }
-}
+import java.util.zip.ZipException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 private fun scoreZipEntryNames(names: List<String>): Int {
     if (names.isEmpty()) return Int.MIN_VALUE
@@ -84,40 +82,151 @@ private inline fun <T> useBestEffortZipFile(zipFile: File, block: (ZipFile) -> T
     selectedZip.use { return block(it) }
 }
 
-private fun unzipIntoRootDirectory(zipFile: File, rootDir: File) {
-    useBestEffortZipFile(zipFile) { archive ->
-        archive.entries().asSequence().forEach { entry ->
-            val rawName = entry.name.replace('\\', '/').trimStart('/')
-            if (rawName.isBlank()) return@forEach
-            val outFile = File(rootDir, rawName)
-            val canonicalRoot = rootDir.canonicalFile
-            val canonicalOut = outFile.canonicalFile
-            if (!canonicalOut.path.startsWith(canonicalRoot.path)) return@forEach
-            if (entry.isDirectory) {
-                canonicalOut.mkdirs()
+internal suspend fun finalizeDlsiteLosslessArchiveIfNeeded(
+    context: Context,
+    rootDir: File,
+    items: List<DownloadItemEntity>,
+) {
+    if (!rootDir.isDirectory) return
+    val candidate = items.asSequence()
+        .filter { item -> isDlsiteLosslessArchive(item.fileName) }
+        .map { item -> item to File(item.filePath.ifBlank { File(item.targetDir, item.fileName).absolutePath }) }
+        .firstOrNull { (_, file) -> file.isFile && file.parentFile?.absolutePath == rootDir.absolutePath }
+        ?: return
+
+    val (item, source) = candidate
+    val canonicalRoot = rootDir.canonicalFile
+    useBestEffortZipFile(source) { archive ->
+        val entries = archive.storageEntries().filter { file ->
+            File(canonicalRoot, file.relativePath).canonicalPath.startsWith(canonicalRoot.path + File.separator)
+        }
+        DownloadArchiveFiles.track(context, item.id, entries.map(StorageZipEntry::displayEntry)) { progress ->
+            entries.forEachIndexed { index, entry ->
+                currentCoroutineContext().ensureActive()
+                val output = File(canonicalRoot, entry.relativePath).canonicalFile
+                if (entry.entry.isDirectory) {
+                    output.mkdirs()
+                } else {
+                    progress.start(index)
+                    output.parentFile?.mkdirs()
+                    archive.getInputStream(entry.entry).use { input ->
+                        FileOutputStream(output).use { input.copyTo(progress.counting(it)) }
+                    }
+                    progress.completed(index)
+                }
+            }
+        }
+    }
+    source.delete()
+}
+
+private data class StorageZipEntry(val entry: ZipEntry, val segments: List<String>) {
+    val relativePath get() = segments.joinToString("/")
+    val directory get() = (if (entry.isDirectory) segments else segments.dropLast(1)).joinToString("/")
+    val name get() = segments.last()
+    val displayEntry get() = DownloadArchiveEntry(relativePath, entry.size.takeUnless { entry.isDirectory })
+}
+
+private fun ZipFile.storageEntries(): Collection<StorageZipEntry> = entries().asSequence()
+    .mapNotNull { entry ->
+        val segments = entry.name.replace('\\', '/').split('/').filter { it.isNotBlank() }
+        if (segments.isEmpty() || segments.any { it == "." || it == ".." }) null
+        else StorageZipEntry(entry, segments)
+    }
+    .associateBy(StorageZipEntry::relativePath)
+    .values
+
+internal suspend fun publishDlsiteLosslessArchive(
+    context: Context,
+    itemId: Long,
+    stagingArchive: File,
+    rootDir: String,
+    workId: String,
+    storage: DownloadStorageGateway,
+    nasEntries: Collection<DownloadStorageEntry>? = null,
+) {
+    val nas = LibraryWorkspace.owns(Uri.parse(rootDir))
+    useBestEffortZipFile(stagingArchive) { archive ->
+        val entries = archive.storageEntries().toList()
+        if (entries.none { !it.entry.isDirectory }) throw ZipException("The DLsite archive contains no files")
+
+        DownloadArchiveFiles.track(context, itemId, entries.map(StorageZipEntry::displayEntry)) { progress ->
+            val fileNames = if (nas && nasEntries == null) {
+                entries.filterNot { it.entry.isDirectory }.groupBy(StorageZipEntry::directory)
+                    .mapValues { (_, files) -> files.mapTo(mutableSetOf(), StorageZipEntry::name) }
             } else {
-                archive.getInputStream(entry).use { input ->
-                    canonicalOut.copyFrom(input)
+                emptyMap()
+            }
+            val folders = storage.batchFolders(rootDir, fileNames)
+            val remoteFiles = nasEntries?.associateBy(DownloadStorageEntry::relativePath)
+            val discovered = mutableMapOf<String, Map<String, DownloadStorageGateway.ExistingFile>>()
+            val pending = entries.withIndex().filter { (index, file) ->
+                val known = remoteFiles?.get(file.relativePath)
+                if (file.entry.isDirectory) {
+                    known?.isDirectory != true
+                } else {
+                    val existing = if (nas && remoteFiles == null) {
+                        discovered.getOrPut(file.directory) {
+                            val parent = folders.resolve(file.directory)
+                            folders.existingFiles(parent, fileNames.getValue(file.directory))
+                        }[file.name]
+                    } else {
+                        known?.takeUnless { it.isDirectory }?.let {
+                            DownloadStorageGateway.ExistingFile(it.reference, it.sizeBytes)
+                        }
+                    }
+                    val needsUpload = existing == null || existing.size != file.entry.size ||
+                        !storage.matchesNasDownload(existing.reference) { archive.getInputStream(file.entry) }
+                    if (needsUpload) progress.pending(index) else progress.completed(index)
+                    needsUpload
+                }
+            }
+            publishDownloadFiles(rootDir, workId, { pending.sumOf { (_, file) -> if (file.entry.isDirectory) 0L else file.entry.size } }) { copy ->
+                for ((index, file) in pending) {
+                    val parent = folders.resolve(file.directory)
+                    if (file.entry.isDirectory) continue
+                    progress.start(index)
+                    val reference = if (nas) storage.nasChildReference(parent, file.name)
+                        else storage.ensureFile(parent, file.name, downloadMimeType(file.name))
+                    storage.write(reference, file.entry.size) { output ->
+                        archive.getInputStream(file.entry).use { input -> copy(input, progress.counting(output)) }
+                    }
+                    progress.completed(index)
                 }
             }
         }
     }
 }
 
-internal fun finalizeDlsiteLosslessArchiveIfNeeded(rootDir: File, items: List<DownloadItemEntity>) {
-    if (!rootDir.isDirectory) return
-    val archive = items.asSequence()
-        .filter { item -> item.fileName.equals("dlsite_lossless_archive.zip", ignoreCase = true) }
-        .map { item -> File(item.filePath.ifBlank { File(item.targetDir, item.fileName).absolutePath }) }
-        .firstOrNull { file ->
-            file.exists() &&
-                file.isFile &&
-                file.parentFile?.absolutePath == rootDir.absolutePath &&
-                file.extension.equals("zip", ignoreCase = true)
+internal suspend fun readNasDownloadSubtitles(
+    entries: List<DownloadStorageEntry>,
+    readRemote: (DownloadStorageEntry) -> ByteArray,
+    stagingArchive: File?,
+): Map<String, List<SubtitleEntry>> {
+    if (stagingArchive == null) return parseDownloadedSubtitles(entries, parallelism = 4, readRemote)
+    return useBestEffortZipFile(stagingArchive) { archive ->
+        val archivedFiles = archive.storageEntries().associateBy(StorageZipEntry::relativePath)
+        parseDownloadedSubtitles(entries, parallelism = 4) { subtitle ->
+            val entry = archivedFiles[subtitle.relativePath]?.entry
+            if (entry != null && !entry.isDirectory && entry.size == subtitle.sizeBytes) {
+                archive.getInputStream(entry).use { input -> input.readBytes() }
+            } else {
+                readRemote(subtitle)
+            }
         }
-        ?: return
-    unzipIntoRootDirectory(archive, rootDir)
-    archive.delete()
+    }
+}
+
+internal fun nasLosslessContentsMatch(
+    stagingArchive: File,
+    remoteFiles: Collection<DownloadStorageEntry>,
+): Boolean = useBestEffortZipFile(stagingArchive) { archive ->
+    val byPath = remoteFiles.associateBy(DownloadStorageEntry::relativePath)
+    archive.storageEntries().all { file ->
+        val remote = byPath[file.relativePath]
+        remote != null && remote.isDirectory == file.entry.isDirectory &&
+            (remote.isDirectory || remote.sizeBytes == file.entry.size)
+    }
 }
 
 internal suspend fun finalizeDlsiteLosslessArchiveInStorageIfNeeded(
@@ -125,32 +234,20 @@ internal suspend fun finalizeDlsiteLosslessArchiveInStorageIfNeeded(
     rootDir: String,
     items: List<DownloadItemEntity>,
     storage: DownloadStorageGateway,
-) {
+    nasEntries: Collection<DownloadStorageEntry>?,
+): DownloadItemEntity? {
     val archiveItem = items.firstOrNull { item ->
-        item.fileName.equals("dlsite_lossless_archive.zip", ignoreCase = true)
-    } ?: return
+        item.state == DOWNLOAD_STATE_FINALIZING && isDlsiteLosslessArchive(item.fileName) &&
+            storage.isDocumentReference(item.filePath)
+    } ?: return null
     val stagingArchive = downloadStagingFile(context, archiveItem)
-    if (!stagingArchive.isFile) return
+    if (!stagingArchive.isFile) throw java.io.FileNotFoundException(stagingArchive.absolutePath)
 
-    useBestEffortZipFile(stagingArchive) { archive ->
-        archive.entries().asSequence().forEach { entry ->
-            val normalized = entry.name.replace('\\', '/').trimStart('/')
-            val segments = normalized.split('/').filter { it.isNotBlank() }
-            if (segments.isEmpty() || segments.any { it == "." || it == ".." }) return@forEach
-            val parentPath = segments.dropLast(1).joinToString("/")
-            val parent = storage.resolveDirectory(rootDir, parentPath)
-            if (!entry.isDirectory) {
-                val outputReference = storage.ensureFile(
-                    directory = parent,
-                    name = segments.last(),
-                    mimeType = downloadMimeType(segments.last()),
-                )
-                archive.getInputStream(entry).use { input ->
-                    storage.openOutput(outputReference).use { output -> input.copyTo(output) }
-                }
-            }
-        }
+    publishDlsiteLosslessArchive(context, archiveItem.id, stagingArchive, rootDir, archiveItem.workId, storage, nasEntries)
+    if (nasEntries == null) {
+        storage.delete(archiveItem.filePath)
+        stagingArchive.delete()
+        return null
     }
-    storage.delete(archiveItem.filePath)
-    stagingArchive.delete()
+    return archiveItem
 }

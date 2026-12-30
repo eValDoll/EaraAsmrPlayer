@@ -10,8 +10,6 @@ import java.util.concurrent.atomic.AtomicInteger
 const val DOWNLOAD_STATE_QUEUED = "QUEUED"
 
 object DownloadRuntimeConfig {
-    private const val LOW_RAM_DOWNLOAD_PARALLELISM = 1
-    private const val DEFAULT_DOWNLOAD_PARALLELISM = 2
     private const val LOW_RAM_WORK_MANAGER_PARALLELISM = 1
     private const val DEFAULT_WORK_MANAGER_PARALLELISM = 2
     private const val WORK_MANAGER_TASK_PARALLELISM = 2
@@ -25,10 +23,6 @@ object DownloadRuntimeConfig {
         val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
         val memoryClass = activityManager?.memoryClass ?: Int.MAX_VALUE
         return activityManager?.isLowRamDevice == true || memoryClass <= 192
-    }
-
-    fun maxConcurrentDownloads(context: Context): Int {
-        return if (isLowRamDevice(context)) LOW_RAM_DOWNLOAD_PARALLELISM else DEFAULT_DOWNLOAD_PARALLELISM
     }
 
     fun isMemoryConstrained(context: Context): Boolean {

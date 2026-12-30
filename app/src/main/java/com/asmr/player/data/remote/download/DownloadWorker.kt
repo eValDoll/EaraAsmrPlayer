@@ -2,14 +2,15 @@ package com.asmr.player.data.remote.download
 
 import com.asmr.player.i18n.appString
 import com.asmr.player.R
-
+import com.asmr.player.nas.LibraryWorkspace
 import com.asmr.player.util.ChapterMediaReference
-
 import com.asmr.player.util.LocalFileOperation
 import com.asmr.player.util.LocalFileScopes
 import com.asmr.player.util.LocalFileOperationCoordinator
-
 import android.content.Context
+import android.net.Uri
+import androidx.room.withTransaction
+import java.io.EOFException
 import android.util.Log
 import androidx.work.*
 import com.asmr.player.data.remote.auth.DlsiteAuthStore
@@ -18,6 +19,9 @@ import com.asmr.player.data.remote.auth.mergeDlsiteCookieHeaders
 import com.asmr.player.data.remote.NetworkHeaders
 import com.asmr.player.data.remote.dlsite.descrambleDlsitePlayImageFile
 import com.asmr.player.data.local.db.AppDatabaseProvider
+import com.asmr.player.data.repository.AudioMetadataCache
+import com.asmr.player.data.settings.DOWNLOAD_CONCURRENCY_RANGE
+import com.asmr.player.util.SubtitleMatchSupport
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -27,10 +31,9 @@ import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.ExecutorCoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
@@ -40,7 +43,7 @@ import java.io.InputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.concurrent.Executors
+import java.util.zip.ZipException
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
 private class SessionCookieJar : CookieJar {
@@ -105,7 +108,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
         fun okHttpClient(): OkHttpClient
     }
 
-    override suspend fun doWork(): ListenableWorker.Result = withContext(downloadDispatcher(applicationContext)) {
+    override suspend fun doWork(): ListenableWorker.Result = withContext(downloadDispatcher) {
         val target = inputData.getString("targetDir").orEmpty()
         val resource = DownloadStorageGateway(applicationContext).stableIdentity(target) + "/" + inputData.getString("fileName").orEmpty()
         val database = AppDatabaseProvider.get(applicationContext)
@@ -114,6 +117,14 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
         LocalFileOperationCoordinator.shared.withOperation(LocalFileOperation.DOWNLOAD, resource, scope) {
             executeDownloadWork()
         }
+    }
+
+    private fun dlsiteDownloadCookie(): String {
+        val auth = DlsiteAuthStore(applicationContext)
+        return mergeDlsiteCookieHeaders(
+            buildDlsiteCookieHeader(auth.getDlsiteCookie()),
+            buildDlsiteCookieHeader(auth.getPlayCookie()),
+        )
     }
 
     private suspend fun executeDownloadWork(): ListenableWorker.Result {
@@ -130,6 +141,8 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
             dlsitePlayImageWidth != null &&
             dlsitePlayImageHeight != null
 
+        val nas = LibraryWorkspace.owns(Uri.parse(targetDir))
+        val nasArchive = nas && isDlsiteLosslessArchive(fileName)
         return try {
             val workId = id.toString()
             val appDb = AppDatabaseProvider.get(applicationContext)
@@ -154,15 +167,30 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
             } else {
                 File(checkNotNull(targetFolder), fileName)
             }
+            if (nas) {
+                foregroundNasTransfer(inputData.getString("taskTitle").orEmpty().ifBlank { fileName })
+                // An existing task can already have a published file when a previous import failed.
+                if (!file.exists() && currentItem.filePath.isNotBlank() && currentItem.total > 0 &&
+                    currentItem.downloaded == currentItem.total &&
+                    !hasDlsitePlayImageTransform && !nasArchive &&
+                    storage.nasFileSize(currentItem.filePath) == currentItem.total
+                ) {
+                    dao.updateRunningItemProgress(workId, DOWNLOAD_STATE_FINALIZING, currentItem.total, currentItem.total, 0, now0)
+                    dao.getTaskById(currentItem.taskId)?.let { enqueueDownloadFinalization(applicationContext, it) }
+                    DownloadQueueCoordinator.requestSchedule(applicationContext)
+                    return ListenableWorker.Result.success()
+                }
+            }
+            if (isDlsiteLosslessArchive(fileName) && !file.isFile) DownloadArchiveFiles.clear(applicationContext, currentItem.id)
             val partialFile = dlsitePlayImagePartFile(file)
             val transferFile = if (hasDlsitePlayImageTransform) partialFile else file
             file.parentFile?.mkdirs()
             if (targetFolder != null && !targetFolder.exists()) targetFolder.mkdirs()
-            runCatching {
+            if (!nas) runCatching {
                 if (usesDocumentTree) {
                     storage.ensureFile(targetDir, ".nomedia", "application/octet-stream")
                 } else {
-                    val albumsRoot = File(applicationContext.getExternalFilesDir(null), "albums")
+                    val albumsRoot = File(applicationContext.getExternalFilesDir(null), LibraryWorkspace.name("albums"))
                     if (!albumsRoot.exists()) albumsRoot.mkdirs()
                     val rootMarker = File(albumsRoot, ".nomedia")
                     if (!rootMarker.exists()) rootMarker.createNewFile()
@@ -178,6 +206,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
             val chapter = if (isJapaneseAsmr) ChapterMediaReference.parse(url)?.takeIf { it.isHls } else null
             val nativeUrl = chapter?.downloadUrl?.takeIf { it.isNotBlank() } ?: url
             val requestBuilder = Request.Builder()
+                .header("Accept-Encoding", "identity")
                 .url(nativeUrl)
                 .header("User-Agent", NetworkHeaders.USER_AGENT)
             if (isJapaneseAsmr) requestBuilder
@@ -188,25 +217,14 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
             var existingBytes = if (transferFile.exists()) transferFile.length().coerceAtLeast(0L) else 0L
             val lowerUrl = nativeUrl.lowercase()
             val sessionCookieJar = SessionCookieJar()
-            if (lowerUrl.contains("play.dlsite.com")) {
-                val cookie = mergeDlsiteCookieHeaders(
-                    buildDlsiteCookieHeader(DlsiteAuthStore(applicationContext).getDlsiteCookie()),
-                    buildDlsiteCookieHeader(DlsiteAuthStore(applicationContext).getPlayCookie())
-                )
-                requestBuilder
-                    .addHeader("Referer", "https://play.dlsite.com/library")
-                    .addHeader("Accept-Language", NetworkHeaders.ACCEPT_LANGUAGE)
-                if (cookie.isNotBlank()) {
-                    requestBuilder.addHeader("Cookie", cookie)
-                    sessionCookieJar.seedFromHeader(cookie, url)
+            if (lowerUrl.contains("dlsite")) {
+                val cookie = dlsiteDownloadCookie()
+                val referer = if (lowerUrl.contains("play.dlsite.com")) {
+                    "https://play.dlsite.com/library"
+                } else {
+                    "https://play.dlsite.com/"
                 }
-            } else if (lowerUrl.contains("dlsite")) {
-                val cookie = mergeDlsiteCookieHeaders(
-                    buildDlsiteCookieHeader(DlsiteAuthStore(applicationContext).getDlsiteCookie()),
-                    buildDlsiteCookieHeader(DlsiteAuthStore(applicationContext).getPlayCookie())
-                )
-                requestBuilder
-                    .addHeader("Referer", "https://play.dlsite.com/")
+                requestBuilder.addHeader("Referer", referer)
                     .addHeader("Accept-Language", NetworkHeaders.ACCEPT_LANGUAGE)
                 if (cookie.isNotBlank()) {
                     requestBuilder.addHeader("Cookie", cookie)
@@ -222,7 +240,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
                 requestBuilder.addHeader("Range", "bytes=$existingBytes-")
             }
 
-            val knownTotal = dao.getItemByWorkId(workId)?.total?.takeIf { it > 0L } ?: -1L
+            val knownTotal = currentItem.total.takeIf { it > 0L } ?: -1L
             var total = knownTotal
             var downloaded = if (transformAlreadyApplied) knownTotal.coerceAtLeast(file.length()) else existingBytes
             val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(now0))
@@ -234,33 +252,9 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
                 pendingTrafficBytes = 0L
             }
 
-            suspend fun failCurrentDownload(
-                downloadedBytes: Long = downloaded.coerceAtLeast(0L),
-                totalBytes: Long = -1L
-            ): ListenableWorker.Result {
-                runCatching {
-                    dao.updateRunningItemProgress(
-                        workId = workId,
-                        state = WorkInfo.State.FAILED.name,
-                        downloaded = downloadedBytes,
-                        total = totalBytes,
-                        speed = 0L,
-                        updatedAt = System.currentTimeMillis()
-                    )
-                }
-                return ListenableWorker.Result.failure(
-                    workDataOf(
-                        "fileName" to fileName,
-                        "targetDir" to targetDir,
-                        "filePath" to File(targetDir, fileName).absolutePath,
-                        "relativePath" to relativePath,
-                        "taskKey" to resolvedTaskKey
-                    )
-                )
-            }
-
             val transferAlreadyComplete = transformAlreadyApplied ||
-                (knownTotal > 0L && existingBytes == knownTotal)
+                if (nas) file == readyNasStagingFile(file) && file.isFile
+                else knownTotal > 0L && existingBytes == knownTotal
             suspend fun downloadHls() {
                 val fallback = checkNotNull(chapter)
                 check(fallback.useHlsDownload) { appString(R.string.ui_online_audio_download_has_not_been_confirmed) }
@@ -287,13 +281,16 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
             } else if (!transferAlreadyComplete) {
                 if (chapter != null && chapter.downloadUrl.isNullOrBlank()) throw IOException(appString(R.string.ui_online_audio_download_has_not_been_confirmed))
                 if (isJapaneseAsmr) requestBuilder.url(resolveJapaneseAsmrDownload(baseClient, nativeUrl, fileName))
-                client.newCall(requestBuilder.build()).execute().use { response ->
-                    if (!response.isSuccessful) {
-                        Log.w(TAG, "download failed code=${response.code} url=${response.request.url}")
-                        if (isJapaneseAsmr) throw IOException(appString(R.string.ui_audio_download_failed, response.code))
-                        return failCurrentDownload(totalBytes = existingBytes.coerceAtLeast(0L))
+                client.readStagedDownload(requestBuilder.build(), existingBytes) { response ->
+                    if (response.code == 416 && existingBytes > 0L &&
+                        response.header("Content-Range").equals("bytes */$existingBytes", ignoreCase = true)) {
+                        total = existingBytes
+                        return@readStagedDownload
                     }
-                    val body = response.body ?: return failCurrentDownload(totalBytes = existingBytes.coerceAtLeast(0L))
+                    if (!response.isSuccessful) {
+                        throw DownloadHttpException(response.code)
+                    }
+                    val body = response.body ?: throw EOFException("Empty download response")
                     if (isJapaneseAsmr) {
                         val contentType = response.header("Content-Type").orEmpty().lowercase()
                         val dispositionName = response.header("Content-Disposition").orEmpty()
@@ -308,19 +305,19 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
                         }
                         if (!isJapaneseAsmrAudioHeader(fileName, header)) throw IOException(appString(R.string.ui_the_download_link_did_not_return_audio))
                     }
-                    val supportsRange = response.code == 206 && existingBytes > 0L
+                    val supportsRange = response.code == 206
                     if (!supportsRange && existingBytes > 0L) {
                         existingBytes = 0L
                         downloaded = 0L
                     }
                     val contentLen = body.contentLength().takeIf { it > 0 } ?: -1L
                     total = when {
-                        supportsRange && contentLen > 0 -> existingBytes + contentLen
+                        supportsRange -> resumedDownloadTotal(response.header("Content-Range"), existingBytes, body.contentLength())
                         contentLen > 0 -> contentLen
                         else -> -1L
                     }
                     val buffer = ByteArray(DOWNLOAD_BUFFER_SIZE)
-                    var progressBaselineBytes = 0L
+                    var progressBaselineBytes = downloaded
                     var progressBaselineTs = System.currentTimeMillis()
 
                     kotlinx.coroutines.currentCoroutineContext().ensureActive()
@@ -364,7 +361,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             if (!transformAlreadyApplied) {
                 check(transferFile.isFile && transferFile.length() == downloaded) { appString(R.string.ui_the_downloaded_file_was_changed_by_another_app) }
-                check(total < 0L || downloaded == total) { appString(R.string.ui_the_downloaded_file_is_incomplete) }
+                if (total >= 0L && downloaded != total) throw EOFException(appString(R.string.ui_the_downloaded_file_is_incomplete))
             } else {
                 check(file.isFile) { appString(R.string.ui_the_downloaded_file_was_moved_or_deleted) }
             }
@@ -383,31 +380,46 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
                     throw IOException("Unable to remove scrambled DLsite Play image")
                 }
             }
-            val publishedReference = if (usesDocumentTree) {
-                val destinationReference = storage.ensureFile(
-                    directory = targetDir,
-                    name = fileName,
-                    mimeType = downloadMimeType(fileName),
-                )
-                storage.openOutput(destinationReference).use { output ->
-                    file.inputStream().use { input -> input.copyTo(output) }
+            val finalTotal = if (total > 0) total else downloaded
+            val staged = if (nas) sealNasStagingFile(file) else file
+            if (usesDocumentTree && dao.updateRunningItemProgress(
+                    workId, WorkInfo.State.RUNNING.name, downloaded, finalTotal, 0L, System.currentTimeMillis(),
+                ) == 0
+            ) throw kotlinx.coroutines.CancellationException(appString(R.string.ui_download_paused_or_canceled))
+
+            val publishedReference = if (nasArchive) {
+                try {
+                    publishDlsiteLosslessArchive(applicationContext, currentItem.id, staged, targetDir, workId, storage)
+                } catch (invalidArchive: ZipException) {
+                    staged.delete()
+                    throw invalidArchive
                 }
-                dao.updateItemDestination(
-                    workId = workId,
-                    filePath = destinationReference,
-                    targetDir = targetDir,
-                    updatedAt = System.currentTimeMillis(),
-                )
-                if (!fileName.equals("dlsite_lossless_archive.zip", ignoreCase = true)) {
-                    file.delete()
+                staged.absolutePath
+            } else if (usesDocumentTree) {
+                val size = staged.length()
+                val reference = if (nas) storage.nasChildReference(targetDir, fileName)
+                    else storage.ensureFile(targetDir, fileName, downloadMimeType(fileName))
+                val alreadyUploaded = nas && staged == file && storage.nasFileSize(reference) == size &&
+                    storage.matchesNasDownload(reference, staged::inputStream)
+                if (!alreadyUploaded) publishDownloadFiles(targetDir, workId, { size }) { copy ->
+                    storage.write(reference, size) { output ->
+                        staged.inputStream().use { input -> copy(input, output) }
+                    }
                 }
-                destinationReference
+                if (nas && staged.extension.lowercase() in SubtitleMatchSupport.AudioExtensions) {
+                    AudioMetadataCache.recordNasDownload(applicationContext, reference, staged.absolutePath)
+                }
+                reference
             } else {
                 file.absolutePath
             }
-            check(storage.exists(publishedReference)) { appString(R.string.ui_the_downloaded_file_was_moved_or_deleted) }
-            if (!hasDlsitePlayImageTransform) {
-                check(storage.size(publishedReference) == downloaded) { appString(R.string.ui_the_downloaded_file_was_changed_by_another_app) }
+            if (nas && !nasArchive) {
+                if (storage.nasFileSize(publishedReference) != staged.length()) throw EOFException("Incomplete NAS upload")
+            } else {
+                check(storage.exists(publishedReference)) { appString(R.string.ui_the_downloaded_file_was_moved_or_deleted) }
+                if (!hasDlsitePlayImageTransform) {
+                    check(storage.size(publishedReference) == downloaded) { appString(R.string.ui_the_downloaded_file_was_changed_by_another_app) }
+                }
             }
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             val now = System.currentTimeMillis()
@@ -418,16 +430,13 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
             } catch (failure: Exception) {
                 Log.w(TAG, "Unable to flush download traffic for work $id", failure)
             }
-            val finalTotal = if (total > 0) total else downloaded
             withContext(NonCancellable) {
-                dao.updateRunningItemProgress(
-                    workId = workId,
-                    state = DOWNLOAD_STATE_FINALIZING,
-                    downloaded = downloaded,
-                    total = finalTotal,
-                    speed = 0L,
-                    updatedAt = now
-                )
+                val published = appDb.withTransaction {
+                    val updated = dao.updateRunningItemProgress(workId, DOWNLOAD_STATE_FINALIZING, downloaded, finalTotal, 0L, now)
+                    if (updated > 0 && usesDocumentTree) dao.updateItemDestination(workId, publishedReference, targetDir, now)
+                    updated > 0
+                }
+                if (published && usesDocumentTree && !isDlsiteLosslessArchive(fileName)) staged.delete()
                 dao.getTaskById(currentItem.taskId)?.let { enqueueDownloadFinalization(applicationContext, it) }
             }
             DownloadQueueCoordinator.requestSchedule(applicationContext)
@@ -443,6 +452,19 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (e: Exception) {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            if (nas && runAttemptCount < 3 && e.isTransientNasTransferFailure()) {
+                val dao = AppDatabaseProvider.get(applicationContext).downloadDao()
+                val item = dao.getItemByWorkId(id.toString()) ?: return ListenableWorker.Result.success()
+                val bytes = if (item.hasDlsitePlayImageTransform()) {
+                    item.downloaded
+                } else {
+                    downloadStagingFile(applicationContext, item).length()
+                }
+                if (dao.updateRunningItemProgress(item.workId, WorkInfo.State.ENQUEUED.name, bytes, item.total, 0L,
+                        System.currentTimeMillis()) == 0) return ListenableWorker.Result.success()
+                return ListenableWorker.Result.retry()
+            }
             Log.w(TAG, "Download failed for work $id, file $fileName", e)
             val now = System.currentTimeMillis()
             runCatching {
@@ -468,38 +490,8 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
         private const val DOWNLOAD_BUFFER_SIZE = 64 * 1024
         private const val PROGRESS_UPDATE_INTERVAL_MS = 1_000L
 
-        @Volatile
-        private var lowRamDispatcher: ExecutorCoroutineDispatcher? = null
-
-        @Volatile
-        private var defaultDispatcher: ExecutorCoroutineDispatcher? = null
-
-        private val dispatcherLock = Any()
-
-        private fun downloadDispatcher(context: Context): CoroutineDispatcher {
-            val lowRamDevice = DownloadRuntimeConfig.isLowRamDevice(context)
-            val existing = if (lowRamDevice) lowRamDispatcher else defaultDispatcher
-            if (existing != null) return existing
-
-            return synchronized(dispatcherLock) {
-                val cached = if (lowRamDevice) lowRamDispatcher else defaultDispatcher
-                if (cached != null) {
-                    cached
-                } else {
-                    // Each file maps to its own worker, so we cap download execution here to
-                    // avoid dozens of concurrent network streams overwhelming low-memory phones.
-                    val created = Executors
-                        .newFixedThreadPool(DownloadRuntimeConfig.maxConcurrentDownloads(context))
-                        .asCoroutineDispatcher()
-                    if (lowRamDevice) {
-                        lowRamDispatcher = created
-                    } else {
-                        defaultDispatcher = created
-                    }
-                    created
-                }
-            }
-        }
+        @OptIn(ExperimentalCoroutinesApi::class)
+        private val downloadDispatcher = Dispatchers.IO.limitedParallelism(DOWNLOAD_CONCURRENCY_RANGE.last)
     }
 }
 

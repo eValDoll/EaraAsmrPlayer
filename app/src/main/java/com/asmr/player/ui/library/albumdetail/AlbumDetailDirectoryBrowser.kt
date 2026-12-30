@@ -1,5 +1,7 @@
 package com.asmr.player.ui.library
 
+import com.asmr.player.ui.common.audioSource
+
 import com.asmr.player.i18n.appString
 import com.asmr.player.R
 
@@ -432,8 +434,8 @@ internal fun DirectoryBrowserPanel(
         onSelectedChange: (Boolean) -> Unit
     ) -> Unit
 ) {
-    val browserListState = rememberSaveable("dir-panel-v4:$panelKey", saver = LazyListState.Saver) {
-        LazyListState()
+    val browserListState = key(panelKey, currentPath) {
+        rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     }
     val listNestedScrollConnection = remember(browserListState, parentChromeState) {
         object : NestedScrollConnection {
@@ -513,10 +515,6 @@ internal fun DirectoryBrowserPanel(
     }
     val colorScheme = AsmrTheme.colorScheme
     val sectionDividerColor = colorScheme.textTertiary.copy(alpha = if (colorScheme.isDark) 0.14f else 0.09f)
-
-    LaunchedEffect(panelKey, currentPath) {
-        browserListState.scrollToItem(0)
-    }
 
     Surface(
         shape = RoundedCornerShape(DirectoryBrowserPanelCornerRadius),
@@ -862,7 +860,7 @@ internal fun DirectoryFileRow(
                         trailingText = remember(file.durationSeconds, audioMetadata?.durationSeconds) {
                             Formatting.formatTrackSeconds(file.durationSeconds?.takeIf { it > 0 } ?: audioMetadata?.durationSeconds)
                         },
-                        source = if (file.isOnline) AudioSource.Online else AudioSource.Local,
+                        source = if (file.isOnline) AudioSource.Online else audioSource(file.absolutePath),
                         quality = audioMetadata?.quality,
                         color = colorScheme.textSecondary,
                         style = MaterialTheme.typography.bodySmall,

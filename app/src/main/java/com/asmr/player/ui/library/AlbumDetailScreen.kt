@@ -154,7 +154,7 @@ import com.asmr.player.ui.common.consumeTapThrough
 import com.asmr.player.ui.groups.AlbumGroupsViewModel
 import com.asmr.player.ui.common.RoundedTopSheet
 import com.asmr.player.ui.groups.AlbumGroupPickerScreen
-import com.asmr.player.ui.playlists.PlaylistPickerScreen
+import com.asmr.player.ui.playlists.PlaylistPickerSheet
 import com.asmr.player.ui.playlists.PlaylistsViewModel
 import com.asmr.player.ui.player.PlayerViewModel
 import com.asmr.player.ui.settings.SettingsViewModel
@@ -502,6 +502,7 @@ fun AlbumDetailScreen(
     onSearchKeyword: (String) -> Unit = {},
     initialTab: Int? = null,
     initialResourceSource: AlbumResourceSource? = null,
+    autoSelectResourceSource: Boolean = false,
     playlistsViewModel: PlaylistsViewModel = hiltViewModel(),
     albumGroupsViewModel: AlbumGroupsViewModel = hiltViewModel(),
     settingsViewModel: SettingsViewModel = hiltViewModel(),
@@ -584,11 +585,15 @@ fun AlbumDetailScreen(
     LaunchedEffect(viewModel) {
         viewModel.setListenTogetherRjSummaryPollingEnabled(true)
     }
-    LaunchedEffect(albumId, rjCode, initialResourceSource, androidx.compose.ui.platform.LocalConfiguration.current) {
+    LaunchedEffect(albumId, rjCode, initialResourceSource, autoSelectResourceSource, androidx.compose.ui.platform.LocalConfiguration.current) {
         val hasCachedAlbum = viewModel.hasCachedAlbum(albumId, rjCode)
         isInitialRouteReady = hasCachedAlbum
         if (!hasCachedAlbum) withFrameNanos { }
-        viewModel.loadAlbumAndAwait(albumId, rjCode, force = false, initialResourceSource = initialResourceSource)
+        viewModel.loadAlbumAndAwait(
+            albumId, rjCode, force = false,
+            initialResourceSource = initialResourceSource,
+            autoSelectResourceSource = autoSelectResourceSource
+        )
         viewModel.refreshApplicationLocale()
         isInitialRouteReady = true
     }
@@ -1042,7 +1047,7 @@ fun AlbumDetailScreen(
                                         prepareIncrementalAlbumAction(
                                             action = IncrementalAlbumAction.Save,
                                             source = source,
-                                            tree = incrementalTree
+                                            tree = incrementalTree,
                                         )
                                     }
                                 },
@@ -1641,18 +1646,12 @@ fun AlbumDetailScreen(
                 }
 
                 batchPlaylistItems?.let { items ->
-                    RoundedTopSheet(
+                    PlaylistPickerSheet(
+                        windowSizeClass = windowSizeClass,
+                        items = items,
                         onDismissRequest = { batchPlaylistItems = null },
-                        color = MaterialTheme.colorScheme.background,
                         contentColor = colorScheme.textPrimary
-                    ) {
-                        PlaylistPickerScreen(
-                            windowSizeClass = windowSizeClass,
-                            items = items,
-                            onBack = { batchPlaylistItems = null },
-                            embeddedInDialog = true
-                        )
-                    }
+                    )
                 }
 
                 if (localPreviewFile != null) {

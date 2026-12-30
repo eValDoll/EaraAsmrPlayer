@@ -2,21 +2,17 @@ package com.asmr.player.ui.library
 
 import com.asmr.player.i18n.appString
 import com.asmr.player.R
-
 import com.asmr.player.data.repository.AlbumTagRepository
+import com.asmr.player.nas.LibraryWorkspace
+import com.asmr.player.nas.libraryWorkRequest
 import com.asmr.player.util.isLikelyPlaceholderCover
-
 import com.asmr.player.util.sanitizeFolderName
-
 import com.asmr.player.util.ChapterMediaReference
 import com.asmr.player.data.remote.crawler.JapaneseAsmrClient
 import com.asmr.player.data.remote.crawler.AlbumResourceSource
-
 import com.asmr.player.util.LocalFileScopes
 import com.asmr.player.util.tryBeginFileMutation
-
 import com.asmr.player.util.isMissingLocalDocumentFailure
-
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -29,12 +25,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
 import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.asmr.player.BuildConfig
 import com.asmr.player.cache.AppCacheManager
 import com.asmr.player.data.local.db.AppDatabase
+import com.asmr.player.data.local.db.dao.saveSelectedOnlineSubtitleSources
 import com.asmr.player.data.local.db.dao.AlbumDao
 import com.asmr.player.data.local.db.dao.TagWithCount
 import com.asmr.player.data.local.db.dao.TrackDao
@@ -63,6 +59,7 @@ import com.asmr.player.data.remote.auth.buildDlsiteCookieHeader
 import com.asmr.player.data.remote.crawler.AsmrOneCrawler
 import com.asmr.player.data.remote.crawler.AsmrOneSearchResult
 import com.asmr.player.data.remote.crawler.AsmrOneTracksResult
+import com.asmr.player.data.remote.crawler.asmrOneAccountWorkId
 import com.asmr.player.data.remote.crawler.selectAsmrOneWorkForRj
 import com.asmr.player.data.remote.dlsite.DLSITE_PLAY_PREVIEW_CACHE_VERSION
 import com.asmr.player.data.remote.dlsite.DlsiteCloudSyncResolveResult
@@ -76,6 +73,7 @@ import com.asmr.player.data.remote.dlsite.parseDlsitePlayImageSeed
 import com.asmr.player.data.remote.dlsite.resolveCloudSyncRjCode
 import com.asmr.player.data.remote.dlsite.resolveSelectedDlsiteCloudSync
 import com.asmr.player.data.remote.download.DownloadPreparationCoordinator
+import com.asmr.player.data.remote.download.DLSITE_LOSSLESS_ARCHIVE_FILE_NAME
 import com.asmr.player.data.remote.download.DownloadBatchRequest
 import com.asmr.player.data.remote.download.RelativeDownloadItem
 import com.asmr.player.data.remote.scraper.DLSiteScraper
@@ -205,6 +203,7 @@ class AlbumDetailViewModel @Inject constructor(
 
     private var preferredResourceSource: AlbumResourceSource? = null
     private var selectedResourceSource: AlbumResourceSource? = null
+    private var autoSelectResourceSource = false
 
     private val _uiState = MutableStateFlow<AlbumDetailUiState>(
         createRouteInitialUiState(savedStateHandle)
@@ -262,7 +261,7 @@ class AlbumDetailViewModel @Inject constructor(
     private val listenTogetherRjSummaryInFlight = AtomicBoolean(false)
     private val listenTogetherRjSummaryPollingEnabled = MutableStateFlow(false)
     private val preferredTreePathPrefs by lazy {
-        context.getSharedPreferences("album_detail_tree_prefs", Context.MODE_PRIVATE)
+        context.getSharedPreferences(LibraryWorkspace.name("album_detail_tree_prefs"), Context.MODE_PRIVATE)
     }
 
     init {
@@ -393,6 +392,20 @@ class AlbumDetailViewModel @Inject constructor(
             }
         }
         return withTimeoutOrNull(timeoutMs) { request.await() }
+    }
+
+    internal suspend fun findAsmrOneAccountWorkId(workNo: String): Long? {
+        val key = DlsiteWorkNo.normalizeWorkNo(workNo, minimumDigits = 6)
+        if (key.isEmpty()) return null
+        val candidateId = resolveAsmrOneWork(key)?.first ?: return null
+        // 镜像搜索可能用查询编号填充来源编号，收录判断以作品详情为准。
+        return try {
+            asmrOneCrawler.getDetails(candidateId).asmrOneAccountWorkId(key)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private suspend fun getAsmrOneTracksCached(
@@ -823,7 +836,14 @@ class AlbumDetailViewModel @Inject constructor(
         return resolvedWorkno
     }
 
-    suspend fun loadAlbumAndAwait(albumId: Long?, rjCode: String?, force: Boolean = false, initialResourceSource: AlbumResourceSource? = null) {
+    suspend fun loadAlbumAndAwait(
+        albumId: Long?,
+        rjCode: String?,
+        force: Boolean = false,
+        initialResourceSource: AlbumResourceSource? = null,
+        autoSelectResourceSource: Boolean = false
+    ) {
+        this.autoSelectResourceSource = autoSelectResourceSource
         loadAlbum(albumId, rjCode, force, initialResourceSource)
         albumLoadJob?.join()
     }
@@ -1101,12 +1121,12 @@ class AlbumDetailViewModel @Inject constructor(
 
     private fun enqueueAlbumCoverThumbWork(albumId: Long) {
         if (albumId <= 0L) return
-        val request = OneTimeWorkRequestBuilder<AlbumCoverThumbWorker>()
+        val request = libraryWorkRequest<AlbumCoverThumbWorker>()
             .setInputData(workDataOf(AlbumCoverThumbWorker.KEY_ALBUM_ID to albumId))
             .addTag("album_cover_thumb")
             .build()
         WorkManager.getInstance(context)
-            .enqueueUniqueWork("album_cover_thumb_$albumId", ExistingWorkPolicy.REPLACE, request)
+            .enqueueUniqueWork(LibraryWorkspace.name("album_cover_thumb_$albumId"), ExistingWorkPolicy.REPLACE, request)
     }
 
 
@@ -1206,7 +1226,7 @@ class AlbumDetailViewModel @Inject constructor(
             }
             val canonical = if (hasUnmappedLegacyTags) {
                 val workNo = before.rjCode.ifBlank { before.workId }
-                try { dlsiteScraper.getWorkInfo(workNo, locale = "zh_CN")?.album?.tagDetails }
+                try { dlsiteScraper.getDetails(workNo, locale = "zh_CN", allowJapaneseCvFallback = false)?.tagDetails }
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) { null }
             } else null
@@ -1320,56 +1340,13 @@ class AlbumDetailViewModel @Inject constructor(
                 }
                 val locale = metadataLocale()
                 lastMetadataLocale = locale
-                val (dlsiteInitialDetail, dlsiteRecommendations) = coroutineScope {
-                    val initialDeferred = async {
-                        runCatching { dlsiteScraper.getInitialWorkDetail(workno, locale = locale) }.getOrNull()
-                    }
-                    val recDeferred = async {
-                        runCatching { dlsiteScraper.getRecommendations(workno, locale = locale) }
-                            .getOrDefault(DlsiteRecommendations())
-                    }
-                    initialDeferred.await() to recDeferred.await()
-                }
-                val dlsiteWorkInfo = dlsiteInitialDetail?.workInfo
-                val dlsiteTrialTracks = dlsiteInitialDetail?.trialTracks.orEmpty()
+                val dlsiteInitialDetail = dlsiteScraper.getInitialWorkDetail(workno, locale)
+                val dlsiteWorkInfo = dlsiteInitialDetail.workInfo
+                val dlsiteTrialTracks = dlsiteInitialDetail.trialTracks
 
                 val dlsiteInfo = dlsiteWorkInfo?.album
                 val dlsiteGalleryUrls = dlsiteWorkInfo?.galleryUrls.orEmpty()
-                
-                fun mergePreferNonBlank(
-                    primary: List<DlsiteRecommendedWork>,
-                    secondary: List<DlsiteRecommendedWork>
-                ): List<DlsiteRecommendedWork> {
-                    if (primary.isEmpty()) return secondary
-                    if (secondary.isEmpty()) return primary
-                    val secondaryById = secondary.associateBy { it.rjCode.trim().uppercase() }
-                    val merged = primary.map { p ->
-                        val s = secondaryById[p.rjCode.trim().uppercase()]
-                        if (s == null) {
-                            p
-                        } else {
-                            p.copy(
-                                title = p.title.ifBlank { s.title },
-                                coverUrl = p.coverUrl.ifBlank { s.coverUrl },
-                                ribbon = p.ribbon ?: s.ribbon
-                            )
-                        }
-                    }
-                    val existing = merged.mapTo(hashSetOf()) { it.rjCode.trim().uppercase() }
-                    val appended = secondary.filter { it.rjCode.trim().uppercase() !in existing }
-                    return (merged + appended).distinctBy { it.rjCode.trim().uppercase() }
-                }
 
-                val fallbackRecs = dlsiteWorkInfo?.recommendations ?: DlsiteRecommendations()
-                val circleWorks = mergePreferNonBlank(dlsiteRecommendations.circleWorks, fallbackRecs.circleWorks)
-                val sameVoiceWorks = mergePreferNonBlank(dlsiteRecommendations.sameVoiceWorks, fallbackRecs.sameVoiceWorks)
-                val alsoBoughtWorks = mergePreferNonBlank(dlsiteRecommendations.alsoBoughtWorks, fallbackRecs.alsoBoughtWorks)
-                
-                val dlsiteRecommendationsRaw = DlsiteRecommendations(
-                    circleWorks = circleWorks,
-                    sameVoiceWorks = sameVoiceWorks,
-                    alsoBoughtWorks = alsoBoughtWorks
-                )
                 val updated = (_uiState.value as? AlbumDetailUiState.Success)?.model ?: return@launch
                 if (token != dlsiteLoadToken) return@launch
                 val displayAlbum = mergeDetailHeaderAlbum(
@@ -1386,7 +1363,7 @@ class AlbumDetailViewModel @Inject constructor(
                         dlsiteInfo = if (updated.preserveHeaderAlbumMetadata) updated.dlsiteInfo else dlsiteInfo,
                         dlsiteGalleryUrls = dlsiteGalleryUrls,
                         dlsiteTrialTracks = dlsiteTrialTracks,
-                        dlsiteRecommendations = dlsiteRecommendationsRaw,
+                        dlsiteRecommendations = dlsiteInitialDetail.recommendations,
                         hasLoadedInitialDlsiteContent = true,
                         isLoadingDlsite = false
                     )
@@ -1627,6 +1604,19 @@ class AlbumDetailViewModel @Inject constructor(
                 )
             )
             try {
+                if (autoSelectResourceSource && selectedResourceSource == null &&
+                    !AlbumWorkNo.isJapaneseAsmrOnlyWork(keyRj)
+                ) {
+                    val availability = AlbumCoverHintStore.peekHint(null, keyRj)?.collectionAvailability
+                        ?: asmrOneAvailabilityApi.check(listOf(keyRj))[keyRj]
+                    val currentAfterCheck = (_uiState.value as? AlbumDetailUiState.Success)?.model ?: return@launch
+                    if (token != asmrOneLoadToken || currentAfterCheck.rjCode.trim().uppercase() != keyRj) return@launch
+                    val source = selectedResourceSource
+                        ?: resolveAvailableAlbumResourceSource(currentAfterCheck.resourceSource, availability)
+                    if (source != currentAfterCheck.resourceSource) {
+                        _uiState.value = AlbumDetailUiState.Success(currentAfterCheck.copy(resourceSource = source))
+                    }
+                }
                 val latest = (_uiState.value as? AlbumDetailUiState.Success)?.model ?: return@launch
                 if (latest.resourceSource == AlbumResourceSource.JapaneseAsmr) {
                     val result = withTimeout(30_000L) { japaneseAsmrClient.load(keyRj) }
@@ -2106,6 +2096,7 @@ class AlbumDetailViewModel @Inject constructor(
         }
 
         val uri = runCatching { Uri.parse(source) }.getOrNull() ?: return LocalSourceAvailability.Unknown
+        if (LibraryWorkspace.owns(uri)) return LocalSourceAvailability.Unknown
         val documentUri = runCatching {
             val documentId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull()
                 ?: DocumentsContract.getTreeDocumentId(uri)
@@ -2211,7 +2202,7 @@ class AlbumDetailViewModel @Inject constructor(
         val items = mutableListOf(
             RelativeDownloadItem(
                 url = "https://play.dlsite.com/api/v3/download?workno=$workno",
-                relativePath = "dlsite_lossless_archive.zip",
+                relativePath = DLSITE_LOSSLESS_ARCHIVE_FILE_NAME,
             ),
         )
         val coverUrl = album.coverUrl.trim()
@@ -2456,9 +2447,7 @@ class AlbumDetailViewModel @Inject constructor(
                                 )
                             }
                         }
-                        if (sources.isNotEmpty()) {
-                            runCatching { database.remoteSubtitleSourceDao().insertAll(sources) }
-                        }
+                        database.saveSelectedOnlineSubtitleSources(sources)
                     }
 
                     val resourceDao = database.onlineSavedResourceDao()
@@ -2553,8 +2542,8 @@ class AlbumDetailViewModel @Inject constructor(
         val sourceKey = (if (canUseNetwork) url else localCandidate).orEmpty()
         if (sourceKey.isBlank()) return fail("empty_source")
         val sourceHash = sourceKey.hashCode().toString()
-        val coverDir = File(context.filesDir, "album_covers").apply { if (!exists()) mkdirs() }
-        val thumbDir = File(context.filesDir, "album_thumbs").apply { if (!exists()) mkdirs() }
+        val coverDir = File(context.filesDir, LibraryWorkspace.name("album_covers")).apply { if (!exists()) mkdirs() }
+        val thumbDir = File(context.filesDir, LibraryWorkspace.name("album_thumbs")).apply { if (!exists()) mkdirs() }
         val coverFile = File(coverDir, "a_${albumId}_$sourceHash.jpg")
         val thumbFile = File(thumbDir, "a_${albumId}_${sourceHash}_v2.jpg")
 
@@ -2822,7 +2811,7 @@ class AlbumDetailViewModel @Inject constructor(
     }
 
     private fun onlineSaveAlbumDir(album: Album, workKey: String): File {
-        val baseDir = File(context.getExternalFilesDir(null), "albums")
+        val baseDir = File(context.getExternalFilesDir(null), LibraryWorkspace.name("albums"))
         val folderName = safeFolderName(
             album.rjCode.ifBlank { album.workId }.ifBlank { workKey }.ifBlank { album.title }
         )
@@ -2832,7 +2821,7 @@ class AlbumDetailViewModel @Inject constructor(
     private fun ensureNoMediaMarkers(dir: File) {
         runCatching {
             if (!dir.exists()) dir.mkdirs()
-            val albumsRoot = File(context.getExternalFilesDir(null), "albums")
+            val albumsRoot = File(context.getExternalFilesDir(null), LibraryWorkspace.name("albums"))
             if (!albumsRoot.exists()) albumsRoot.mkdirs()
             val rootMarker = File(albumsRoot, ".nomedia")
             if (!rootMarker.exists()) rootMarker.createNewFile()
@@ -2943,26 +2932,29 @@ class AlbumDetailViewModel @Inject constructor(
 
         if (initialSelected.isEmpty()) { onFinished(false); return }
 
+
+        fun baseKey(name: String) = buildString(name.length) {
+            name.forEach { append(it.uppercaseChar().lowercaseChar()) }
+        }
+
+        val matchingSubtitles = mutableMapOf<Pair<String, String>, MutableList<AsmrOneLeafDownload>>()
+        leaves.forEach { subtitle ->
+            val path = subtitle.relativePath
+            if (path.substringAfterLast('.').lowercase() !in subExts) return@forEach
+            val directory = path.substringBeforeLast('/', "")
+            val base = baseKey(path.substringBeforeLast('.'))
+            var end = base.length
+            while (end >= 0) {
+                matchingSubtitles.getOrPut(directory to base.substring(0, end), ::mutableListOf).add(subtitle)
+                end = base.lastIndexOf('.', end - 1)
+            }
+        }
         val selected = linkedSetOf<AsmrOneLeafDownload>()
         initialSelected.forEach { media ->
             selected.add(media)
-            val mediaRelPath = media.relativePath
-            val mediaBase = mediaRelPath.substringBeforeLast('.')
-            val mediaDir = mediaRelPath.substringBeforeLast('/', "")
-
-            leaves.forEach subtitleLoop@{ potentialSub ->
-                val subRelPath = potentialSub.relativePath
-                val subExt = subRelPath.substringAfterLast('.').lowercase()
-                if (!subExts.contains(subExt)) return@subtitleLoop
-
-                val subDir = subRelPath.substringBeforeLast('/', "")
-                if (subDir != mediaDir) return@subtitleLoop
-
-                val subBase = subRelPath.substringBeforeLast('.')
-                val isMatch = subBase.equals(mediaBase, ignoreCase = true) ||
-                    subBase.startsWith("$mediaBase.", ignoreCase = true)
-                if (isMatch) selected.add(potentialSub)
-            }
+            val directory = media.relativePath.substringBeforeLast('/', "")
+            val base = baseKey(media.relativePath.substringBeforeLast('.'))
+            matchingSubtitles[directory to base]?.let(selected::addAll)
         }
 
         enqueueRemoteLeafDownloads(

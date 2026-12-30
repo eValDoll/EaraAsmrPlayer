@@ -1,8 +1,12 @@
 package com.asmr.player.ui.settings
 
+import com.asmr.player.nas.LibrarySwitchActivity
+import com.asmr.player.nas.LibraryWorkspace
+import com.asmr.player.nas.WebDavLocation
+import com.asmr.player.util.LocalFileOperation
+import com.asmr.player.util.LocalFileOperationCoordinator
 import com.asmr.player.i18n.appString
 import com.asmr.player.R
-
 import android.content.Context
 import android.os.Environment
 import android.os.SystemClock
@@ -17,9 +21,11 @@ import com.asmr.player.data.remote.download.DownloadDestination
 import com.asmr.player.data.remote.download.DownloadDestinationStore
 import com.asmr.player.data.remote.download.DownloadDirectoryChangeResult
 import com.asmr.player.data.remote.download.DownloadDirectoryCoordinator
+import com.asmr.player.data.remote.download.DownloadQueueCoordinator
 import com.asmr.player.data.remote.update.GitHubUpdateClient
 import com.asmr.player.data.remote.update.UpdateRelease
 import com.asmr.player.data.settings.CoverPreviewMode
+import com.asmr.player.data.settings.DEFAULT_DOWNLOAD_CONCURRENCY
 import com.asmr.player.data.settings.DeepSeekReasoningEffort
 import com.asmr.player.data.settings.DeepSeekTranslationSettings
 import com.asmr.player.data.settings.AppProxyMode
@@ -37,6 +43,7 @@ import com.asmr.player.subtitle.TranslationApiSettings
 import com.asmr.player.subtitle.CustomThinkingMode
 import com.asmr.player.subtitle.CustomReasoningEffort
 import com.asmr.player.subtitle.TranslationProvider
+import com.asmr.player.util.AppErrorMessageFormatter
 import com.asmr.player.subtitle.DeepSeekAccountRepository
 import com.asmr.player.subtitle.CustomTranslationUsageRepository
 import com.asmr.player.subtitle.TranslationModelsClient
@@ -127,6 +134,7 @@ class SettingsViewModel @Inject constructor(
     @Named(DEEPSEEK_HTTP_CLIENT) translationHttpClient: OkHttpClient,
     private val downloadDestinationStore: DownloadDestinationStore,
     private val downloadDirectoryCoordinator: DownloadDirectoryCoordinator,
+    private val playerConnection: com.asmr.player.playback.PlayerConnection,
     private val messageManager: MessageManager,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
@@ -149,6 +157,43 @@ class SettingsViewModel @Inject constructor(
             SharingStarted.WhileSubscribed(5_000),
             downloadDestinationStore.defaultDestination(),
         )
+
+    internal val downloadConcurrency = settingsRepository.downloadConcurrency
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DEFAULT_DOWNLOAD_CONCURRENCY)
+
+    internal fun setDownloadConcurrency(limit: Int) {
+        viewModelScope.launch {
+            settingsRepository.setDownloadConcurrency(limit)
+            DownloadQueueCoordinator.requestSchedule(context)
+        }
+    }
+
+    internal val bottomNavigationOrder = settingsRepository.bottomNavigationOrder
+
+    internal fun setBottomNavigationOrder(routes: List<String>) {
+        viewModelScope.launch { settingsRepository.setBottomNavigationOrder(routes) }
+    }
+
+    internal fun switchLibrary(location: WebDavLocation?, password: String) {
+        viewModelScope.launch {
+            val lease = LocalFileOperationCoordinator.shared.tryAcquire(LocalFileOperation.CHANGE_DIRECTORY)
+            if (lease == null) {
+                messageManager.showError(appString(R.string.library_busy))
+                return@launch
+            }
+            try {
+                playerConnection.pauseAndSave()
+                withContext(Dispatchers.IO) { LibraryWorkspace.select(context, location, password) }
+                LibrarySwitchActivity.launch(context)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                messageManager.showError(appString(R.string.webdav_switch_failed))
+            } finally {
+                lease.close()
+            }
+        }
+    }
 
     fun requestDownloadDirectoryChange(onAllowed: () -> Unit) {
         viewModelScope.launch {
@@ -494,37 +539,35 @@ class SettingsViewModel @Inject constructor(
         updateTranslationApi { translationApiStore.saveDeepSeekModel(model) }
     }
 
-    internal suspend fun loadDeepSeekModels(apiKey: String): List<String>? = try {
-        withContext(Dispatchers.IO) {
+    internal suspend fun loadDeepSeekModels(apiKey: String): List<String>? =
+        loadTranslationModels("DeepSeek") {
             val key = apiKey.trim().ifBlank { translationApiStore.readDeepSeekKey() }
             translationModelsClient.loadModels(DEEPSEEK_TRANSLATION_BASE_URL, key)
         }
+
+    internal suspend fun loadCustomTranslationModels(baseUrl: String, apiKey: String): List<String>? =
+        loadTranslationModels(appString(R.string.ui_custom_translation_service)) {
+            val key = apiKey.trim().ifBlank {
+                val saved = translationApiStore.readCustomConfiguration()
+                require(saved != null) { appString(R.string.ui_enter_an_api_key_first) }
+                require(translationModelsUrl(saved.baseUrl) == translationModelsUrl(baseUrl)) {
+                    appString(R.string.ui_api_url_changed_enter_your_api_key_again)
+                }
+                saved.apiKey
+            }
+            translationModelsClient.loadModels(baseUrl, key)
+        }
+
+    private suspend fun loadTranslationModels(
+        service: String,
+        load: suspend () -> List<String>
+    ): List<String>? = try {
+        withContext(Dispatchers.IO) { load() }
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: Exception) {
-        messageManager.showError(error.message ?: appString(R.string.ui_unable_to_fetch_deepseek_model_list))
+        messageManager.showError(translationModelListError(service, error))
         null
-    }
-
-    internal suspend fun loadCustomTranslationModels(baseUrl: String, apiKey: String): List<String>? {
-        return try {
-            withContext(Dispatchers.IO) {
-                val key = apiKey.trim().ifBlank {
-                    val saved = translationApiStore.readCustomConfiguration()
-                    require(saved != null) { appString(R.string.ui_enter_an_api_key_first) }
-                    require(translationModelsUrl(saved.baseUrl) == translationModelsUrl(baseUrl)) {
-                        appString(R.string.ui_api_url_changed_enter_your_api_key_again)
-                    }
-                    saved.apiKey
-                }
-                translationModelsClient.loadModels(baseUrl, key)
-            }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            messageManager.showError(error.message ?: appString(R.string.ui_unable_to_fetch_model_list_7c8fa4))
-            null
-        }
     }
 
     internal fun saveCustomTranslationApi(
@@ -724,4 +767,9 @@ class SettingsViewModel @Inject constructor(
         if (cur is AppUpdateState.Checking || cur is AppUpdateState.Downloading) return
         _updateState.value = AppUpdateState.Idle
     }
+}
+
+internal fun translationModelListError(service: String, error: Exception): String {
+    val reason = AppErrorMessageFormatter.sanitize(error.message.orEmpty(), appString(R.string.retry_later))
+    return appString(R.string.model_list_error, service, reason)
 }

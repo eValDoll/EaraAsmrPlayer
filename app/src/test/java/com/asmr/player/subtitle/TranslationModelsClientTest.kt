@@ -1,5 +1,7 @@
 package com.asmr.player.subtitle
 
+import com.asmr.player.ui.settings.translationModelListError
+import com.asmr.player.util.MessageManager
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -17,6 +19,27 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TranslationModelsClientTest : com.asmr.player.LocalizedRobolectricTest() {
+    @Test
+    fun authenticationErrors_keepProviderAndActionInDisplayedMessage() = runBlocking {
+        MockWebServer().use { server ->
+            val client = TranslationModelsClient(OkHttpClient())
+            val messages = MessageManager()
+            for ((code, service, reason) in listOf(
+                Triple(401, "DeepSeek", "认证失败，请检查 API Key"),
+                Triple(403, "自定义翻译服务", "访问被拒绝，请检查 API Key 权限")
+            )) {
+                server.enqueue(MockResponse().setResponseCode(code).setBody("secret"))
+                try {
+                    client.loadModels(server.url("/v1").toString(), "secret")
+                    fail("应返回认证错误")
+                } catch (error: IOException) {
+                    messages.showError(translationModelListError(service, error))
+                    assertEquals("$service 模型列表加载失败：$reason", messages.messages.replayCache.single().message)
+                }
+            }
+        }
+    }
+
     @Test
     fun endpoint_preservesGatewayPathAndAcceptsCompleteChatUrl() {
         mapOf(

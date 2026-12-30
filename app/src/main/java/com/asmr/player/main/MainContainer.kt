@@ -2,10 +2,13 @@ package com.asmr.player
 
 import com.asmr.player.i18n.appString
 import com.asmr.player.R
-
+import androidx.compose.ui.platform.testTag
+import com.asmr.player.nas.LibraryWorkspace
+import com.asmr.player.ui.asmrone.AsmrOneAlbumListeningProgressDialog
+import com.asmr.player.ui.asmrone.AsmrOneAlbumSaveDialog
+import com.asmr.player.ui.library.resolveAlbumDetailRj
 import com.asmr.player.ui.common.LocalAlbumCoverShadowCache
 import com.asmr.player.ui.common.rememberAlbumCoverShadowCache
-
 import com.asmr.player.data.remote.crawler.AlbumResourceSource
 import com.asmr.player.ui.search.SEARCH_ASSIST_RESULT_COLLECTED_SOURCE_KEY
 import com.asmr.player.translation.LocalPageTranslationHeader
@@ -29,12 +32,15 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.rounded.Audiotrack
 import android.content.res.Configuration
 import android.net.Uri
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.core.view.WindowCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsAnimationCompat
@@ -99,7 +105,7 @@ import com.asmr.player.ui.hotlistening.HotListeningViewModel
 import com.asmr.player.hotlistening.ListeningTracker
 import com.asmr.player.ui.groups.AlbumGroupsViewModel
 import com.asmr.player.ui.playlists.PlaylistDetailScreen
-import com.asmr.player.ui.playlists.PlaylistPickerScreen
+import com.asmr.player.ui.playlists.PlaylistPickerSheet
 import com.asmr.player.ui.playlists.PlaylistsScreen
 import com.asmr.player.ui.playlists.PlaylistsViewModel
 import com.asmr.player.ui.playlists.SystemPlaylistScreen
@@ -154,11 +160,13 @@ import com.asmr.player.ui.common.EaraMainTopBarHeight
 import com.asmr.player.ui.common.EaraTopBarIconButton
 import com.asmr.player.ui.common.resolveMainPageBackgroundColor
 import com.asmr.player.ui.nav.AlbumCoverHintStore
+import com.asmr.player.ui.nav.AlbumDetailAsmrOneWorkIdKey
 import com.asmr.player.ui.nav.AppNavigator
 import com.asmr.player.ui.nav.BottomChrome
 import com.asmr.player.ui.nav.BottomChromeNavItem
 import com.asmr.player.ui.nav.Routes
 import com.asmr.player.ui.nav.bottomChromeNavItems
+import com.asmr.player.ui.nav.orderBottomChromeNavItems
 import com.asmr.player.ui.nav.bottomChromeOverlayHeight
 import com.asmr.player.ui.nav.isPrimaryRoute
 import com.asmr.player.ui.nav.resolvePrimaryRoute
@@ -166,7 +174,6 @@ import com.asmr.player.ui.common.LocalBottomOverlayPadding
 import kotlinx.coroutines.launch
 import java.net.URLEncoder
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -193,9 +200,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
-
 import com.asmr.player.ui.player.MiniPlayerDisplayMode
-
 import com.asmr.player.data.local.datastore.SettingsDataStore
 import com.asmr.player.data.settings.CoverPreviewMode
 import com.asmr.player.data.settings.PlayerBackgroundMode
@@ -209,6 +214,7 @@ import com.asmr.player.ui.update.AppUpdateInstallResult
 import com.asmr.player.ui.update.launchDownloadedApkInstall
 import com.asmr.player.ui.update.openUpdateReleasePage
 import com.asmr.player.ui.common.rememberAppVolumeWarningSessionState
+import com.asmr.player.ui.common.rememberFloatingLyricsControl
 import com.asmr.player.ui.common.rememberCurrentAudioOutputRouteKind
 import com.asmr.player.ui.common.DismissOutsideBoundsOverlay
 import com.asmr.player.service.PlaybackService
@@ -216,10 +222,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-
 import androidx.compose.foundation.border
 import androidx.media3.common.MediaItem
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -228,14 +234,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.asmr.player.playback.AppVolume
-
-internal data class PlaylistPickerRequest(
-    val items: List<MediaItem>
-)
-
-internal data class BatchPlaylistPickerRequest(
-    val items: List<MediaItem>
-)
 
 private const val SecondaryPageEnterDurationMs = 440
 private const val SecondaryPageExitDurationMs = 420
@@ -357,6 +355,7 @@ private fun AlbumDetailRouteFrame(
     onExitStateChanged: (Boolean) -> Unit,
     onLocalAlbumRemoved: (AlbumDetailUiState.Removed) -> Unit = {},
     onEditRj: (String) -> Unit,
+    onOpenAsmrOneLogin: () -> Unit,
     content: @Composable (AlbumDetailViewModel, AlbumHeroBlurLayerCache) -> Unit
 ) {
     val viewModel = hiltViewModel<AlbumDetailViewModel>(backStackEntry)
@@ -484,8 +483,10 @@ private fun AlbumDetailRouteFrame(
             content(viewModel, heroBlurLayerCache)
             AlbumDetailRouteTopBar(
                 viewModel = viewModel,
+                routeAsmrOneWorkId = backStackEntry.savedStateHandle.get<Long>(AlbumDetailAsmrOneWorkIdKey),
                 onBack = closeAlbumDetail,
                 onEditRj = onEditRj,
+                onOpenAsmrOneLogin = onOpenAsmrOneLogin,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .zIndex(2f)
@@ -498,13 +499,41 @@ private fun AlbumDetailRouteFrame(
 @Composable
 private fun AlbumDetailRouteTopBar(
     viewModel: AlbumDetailViewModel,
+    routeAsmrOneWorkId: Long?,
     onBack: () -> Unit,
     onEditRj: (String) -> Unit,
+    onOpenAsmrOneLogin: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val detailState by viewModel.uiState.collectAsStateWithLifecycle()
     val detailModel = (detailState as? AlbumDetailUiState.Success)?.model
     val showManualBind = detailModel?.localAlbum?.id?.let { it > 0L } == true
+    val cloudRj = remember(detailModel?.rjCode, detailModel?.baseRjCode, detailModel?.localAlbum) {
+        detailModel?.rjCode?.ifBlank {
+            resolveAlbumDetailRj(detailModel.baseRjCode, detailModel.localAlbum)
+        }.orEmpty()
+    }
+    var actionsExpanded by rememberSaveable { mutableStateOf(false) }
+    val actionSlideDistance = with(LocalDensity.current) { 10.dp.roundToPx() } *
+        if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
+    val actionChevronRotation by animateFloatAsState(
+        targetValue = if (actionsExpanded) 180f else 0f,
+        animationSpec = tween(durationMillis = 160),
+        label = "Album detail actions chevron",
+    )
+    val listedWorkId = routeAsmrOneWorkId.takeIf {
+        detailModel != null && detailModel.rjCode == detailModel.baseRjCode
+    }
+    var lookedUpWorkId by remember(cloudRj) { mutableStateOf<Long?>(null) }
+    LaunchedEffect(actionsExpanded, cloudRj, listedWorkId) {
+        if (actionsExpanded && listedWorkId == null && lookedUpWorkId == null && cloudRj.isNotBlank()) {
+            lookedUpWorkId = viewModel.findAsmrOneAccountWorkId(cloudRj)
+        }
+    }
+    val cloudWorkId = listedWorkId ?: lookedUpWorkId
+    var showCloudSaveDialog by remember(cloudWorkId) { mutableStateOf(false) }
+    var showListeningProgress by remember(cloudWorkId) { mutableStateOf(false) }
+    val actionModifier = Modifier.padding(end = 8.dp).albumDetailTopBarButtonSurface(true)
 
     Column(modifier = modifier.fillMaxWidth()) {
         Spacer(modifier = Modifier.windowInsetsTopHeight(StableWindowInsets.statusBars))
@@ -532,34 +561,94 @@ private fun AlbumDetailRouteTopBar(
                 }
             },
             actions = {
-                PageTranslationAction(
-                    modifier = Modifier
-                        .padding(end = 8.dp)
-                        .albumDetailTopBarButtonSurface(true),
-                    contentColor = Color.White,
-                    activeContentColor = Color.White,
-                )
-                if (showManualBind) {
-                    EaraTopBarIconButton(
-                        onClick = {
-                            val local = detailModel?.localAlbum
-                            val currentRj = detailModel?.rjCode?.trim().orEmpty()
-                                .ifBlank { local?.rjCode?.trim().orEmpty() }
-                                .ifBlank { local?.workId?.trim().orEmpty() }
-                            onEditRj(currentRj)
-                        },
-                        modifier = Modifier
-                            .padding(end = 8.dp)
-                            .albumDetailTopBarButtonSurface(true)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Edit,
-                            contentDescription = appString(R.string.ui_manually_enter_item_number),
-                            tint = Color.White
+                AnimatedVisibility(
+                    visible = actionsExpanded,
+                    enter = slideInHorizontally(
+                        animationSpec = tween(durationMillis = 160, easing = LinearOutSlowInEasing),
+                        initialOffsetX = { actionSlideDistance },
+                    ) + fadeIn(tween(durationMillis = 160)),
+                    exit = slideOutHorizontally(
+                        animationSpec = tween(durationMillis = 110, easing = FastOutLinearInEasing),
+                        targetOffsetX = { actionSlideDistance },
+                    ) + fadeOut(tween(durationMillis = 110)),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (cloudWorkId != null) {
+                            EaraTopBarIconButton(
+                                onClick = { showListeningProgress = true },
+                                modifier = actionModifier.testTag("asmr_album_listening_status"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Flag,
+                                    contentDescription = appString(R.string.cloud_listening_status),
+                                    tint = Color.White,
+                                )
+                            }
+                            EaraTopBarIconButton(
+                                onClick = { showCloudSaveDialog = true },
+                                modifier = actionModifier.testTag("asmr_album_cloud_save"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Bookmark,
+                                    contentDescription = appString(R.string.cloud_add_to_playlist),
+                                    tint = Color.White,
+                                )
+                            }
+                        }
+                        PageTranslationAction(
+                            modifier = actionModifier,
+                            contentColor = Color.White,
+                            activeContentColor = Color.White,
                         )
+                        if (showManualBind) {
+                            EaraTopBarIconButton(
+                                onClick = {
+                                    val local = detailModel?.localAlbum
+                                    val currentRj = detailModel?.rjCode?.trim().orEmpty()
+                                        .ifBlank { local?.rjCode?.trim().orEmpty() }
+                                        .ifBlank { local?.workId?.trim().orEmpty() }
+                                    onEditRj(currentRj)
+                                },
+                                modifier = actionModifier,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Edit,
+                                    contentDescription = appString(R.string.ui_manually_enter_item_number),
+                                    tint = Color.White,
+                                )
+                            }
+                        }
                     }
                 }
+                EaraTopBarIconButton(
+                    onClick = { actionsExpanded = !actionsExpanded },
+                    modifier = actionModifier.testTag("album_detail_actions_toggle"),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        modifier = Modifier.graphicsLayer { rotationZ = actionChevronRotation },
+                        contentDescription = appString(
+                            if (actionsExpanded) R.string.ui_collapse_actions else R.string.ui_expand_actions
+                        ),
+                        tint = Color.White,
+                    )
+                }
             }
+        )
+    }
+    if (showListeningProgress && cloudWorkId != null) {
+        AsmrOneAlbumListeningProgressDialog(
+            workId = cloudWorkId,
+            onDismiss = { showListeningProgress = false },
+            onOpenLogin = onOpenAsmrOneLogin,
+        )
+    }
+    if (showCloudSaveDialog && cloudWorkId != null && detailModel != null) {
+        AsmrOneAlbumSaveDialog(
+            album = detailModel.displayAlbum.copy(rjCode = cloudRj),
+            workId = cloudWorkId,
+            onDismiss = { showCloudSaveDialog = false },
+            onOpenLogin = onOpenAsmrOneLogin,
         )
     }
 }
@@ -814,6 +903,7 @@ fun MainContainer(
     messageManager: MessageManager,
     listeningTracker: ListeningTracker,
     startRouteFromIntent: String?,
+    initialBottomNavigationOrder: List<String>,
     onShowQueue: () -> Unit,
     onShowSleepTimer: () -> Unit,
     onContentReady: () -> Unit,
@@ -871,8 +961,9 @@ fun MainContainer(
     val startRoute = remember(startRouteFromIntent) {
         startRouteFromIntent?.trim().orEmpty()
     }
-    val initialDestination = remember(startRoute) {
-        if (startRoute == Routes.Search) Routes.Search else Routes.Library
+    val defaultNavItems = remember { bottomChromeNavItems() }
+    val initialDestination = rememberSaveable {
+        resolvePrimaryStartRoute(startRoute, defaultNavItems, initialBottomNavigationOrder)
     }
     var lastPrimaryRoute by rememberSaveable { mutableStateOf(initialDestination) }
     val currentPrimaryRoute = resolveCurrentPrimaryDestinationRoute(
@@ -893,7 +984,6 @@ fun MainContainer(
             albumDetailPageProgressReader = null
         }
     }
-    val bottomNavItems = remember { bottomChromeNavItems() }
     val storedMiniPlayerDisplayMode by settingsDataStore.miniPlayerDisplayMode.collectAsStateWithLifecycle(
         initialValue = MiniPlayerDisplayMode.CoverOnly.name
     )
@@ -902,8 +992,15 @@ fun MainContainer(
     fun requestMiniPlayerPlayFeedback() {
         miniPlayerPlayFeedbackSignal += 1L
     }
+    val settingsViewModel: SettingsViewModel = hiltViewModel(activityViewModelStoreOwner)
+    val bottomNavigationOrder by settingsViewModel.bottomNavigationOrder.collectAsStateWithLifecycle(
+        initialValue = initialBottomNavigationOrder,
+    )
+    val bottomNavItems = remember(defaultNavItems, bottomNavigationOrder) {
+        orderBottomChromeNavItems(defaultNavItems, bottomNavigationOrder)
+    }
     val primaryPagerRoutes = remember(bottomNavItems) { bottomNavItems.map { it.route } }
-    val primaryPagePreloadState = remember(primaryPagerRoutes) {
+    val primaryPagePreloadState = remember(primaryPagerRoutes.size) {
         PrimaryPagePreloadState(primaryPagerRoutes.size)
     }
     val initialLibraryContentReady = remember(libraryViewModel) { kotlinx.coroutines.CompletableDeferred<Unit>() }
@@ -971,7 +1068,6 @@ fun MainContainer(
     val scope = rememberCoroutineScope()
     val downloadsViewModel: DownloadsViewModel = hiltViewModel(activityViewModelStoreOwner)
     val onlineAudioDownloadConfirmation by downloadsViewModel.onlineAudioDownloadConfirmation.collectAsStateWithLifecycle()
-    val settingsViewModel: SettingsViewModel = hiltViewModel(activityViewModelStoreOwner)
     val hasCurrentMediaItem by remember(playerViewModel) {
         playerViewModel.playback
             .map { it.currentMediaItem != null }
@@ -995,7 +1091,7 @@ fun MainContainer(
     var hardwareVolumeOverlayInteracting by remember { mutableStateOf(false) }
     var hardwareVolumeOverlayHoldTick by remember { mutableLongStateOf(0L) }
     var lastHandledVolumeKeyTick by remember { mutableLongStateOf(0L) }
-    var lastLibraryBackPressElapsedRealtime by remember { mutableLongStateOf(0L) }
+    var lastRootBackPressElapsedRealtime by remember { mutableLongStateOf(0L) }
     var nowPlayingVolumeEventTick by remember { mutableLongStateOf(0L) }
     var lastNonZeroAppVolumePercent by rememberSaveable { mutableIntStateOf(AppVolume.DefaultPercent) }
     var hardwareVolumeOverlayBounds by remember { mutableStateOf<Rect?>(null) }
@@ -1024,6 +1120,7 @@ fun MainContainer(
     var downloadsScrollToTopSignal by remember { mutableLongStateOf(0L) }
     var settingsScrollToTopSignal by remember { mutableLongStateOf(0L) }
     var settingsDetailPageVisible by rememberSaveable { mutableStateOf(false) }
+    val cloudGroups by settingsDataStore.cloudGroups.collectAsStateWithLifecycle(initialValue = null)
     var hotListeningScrollToTopSignal by remember { mutableLongStateOf(0L) }
     val appVolumeWarningSessionState = rememberAppVolumeWarningSessionState()
     val audioOutputRouteKind = rememberCurrentAudioOutputRouteKind()
@@ -1049,8 +1146,7 @@ fun MainContainer(
     var nowPlayingBackdropExitDurationMs by rememberSaveable {
         mutableIntStateOf(NowPlayingMotionSpec.totalExitDurationMs(NowPlayingMotionLayout.PORTRAIT))
     }
-    var nowPlayingPlaylistPickerRequest by remember { mutableStateOf<PlaylistPickerRequest?>(null) }
-    var albumBatchPlaylistPickerRequest by remember { mutableStateOf<BatchPlaylistPickerRequest?>(null) }
+    var playlistPickerItem by remember { mutableStateOf<MediaItem?>(null) }
     var libraryGroupPickerAlbumId by remember { mutableStateOf<Long?>(null) }
     val hideStatusBarForImmersivePage = shouldHideStatusBarForImmersivePage(
         currentRoute = currentRoute
@@ -1066,8 +1162,7 @@ fun MainContainer(
         nowPlayingVisible = true
     }
     val finalizeNowPlayingClose: () -> Unit = {
-        nowPlayingPlaylistPickerRequest = null
-        albumBatchPlaylistPickerRequest = null
+        playlistPickerItem = null
         nowPlayingBackdropActive = false
         nowPlayingPortraitExitPending = false
         nowPlayingRouteExitFinished = false
@@ -1225,11 +1320,23 @@ fun MainContainer(
         }
     }
 
-    fun openAlbumDetailFromSearch(albumId: Long?, rj: String?, preferDlsitePlay: Boolean = false, resourceSource: String? = null) {
+    fun openAlbumDetailFromSearch(
+        albumId: Long?,
+        rj: String?,
+        preferDlsitePlay: Boolean = false,
+        resourceSource: String? = null,
+        asmrOneWorkId: Long? = null,
+    ) {
         val seq = ++pendingDetailNavigationSeq
         pendingDetailNavigation = true
         cancelPendingDetailNavigation = false
-        navigator.openAlbumDetail(albumId = albumId, rj = rj, preferDlsitePlay = preferDlsitePlay, resourceSource = resourceSource)
+        navigator.openAlbumDetail(
+            albumId = albumId,
+            rj = rj,
+            preferDlsitePlay = preferDlsitePlay,
+            resourceSource = resourceSource,
+            asmrOneWorkId = asmrOneWorkId,
+        )
         scope.launch {
             delay(700)
             if (pendingDetailNavigationSeq == seq) {
@@ -1398,6 +1505,8 @@ fun MainContainer(
     LaunchedEffect(primaryPagerState, primaryPagerRoutes) {
         snapshotFlow { primaryPagerState.settledPage }
             .distinctUntilChanged()
+            // 顺序变更时先由路由同步新页索引，旧的 settledPage 不能触发导航。
+            .drop(1)
             .collect { page ->
                 if (pendingPrimaryNavigationRoute != null) return@collect
                 val currentPrimary = currentPrimaryRouteState.value ?: return@collect
@@ -1462,11 +1571,6 @@ fun MainContainer(
         }
     }
 
-    LaunchedEffect(currentPrimaryRoute, hasPreviousBackStackEntry, nowPlayingVisible) {
-        if (currentPrimaryRoute != Routes.Library || hasPreviousBackStackEntry || nowPlayingVisible) {
-            lastLibraryBackPressElapsedRealtime = 0L
-        }
-    }
 
     LaunchedEffect(storedMiniPlayerDisplayMode) {
         miniPlayerDisplayMode = runCatching {
@@ -1589,20 +1693,20 @@ fun MainContainer(
         cancelPendingDetailNavigation = true
     }
 
-    BackHandler(
-        enabled = currentPrimaryRoute == Routes.Library &&
-            !hasPreviousBackStackEntry &&
-            !pendingDetailNavigation &&
-            !nowPlayingVisible
-    ) {
+    val backExitsApp = currentPrimaryRoute != null && !hasPreviousBackStackEntry &&
+        !pendingDetailNavigation && !nowPlayingVisible
+    LaunchedEffect(currentPrimaryRoute, backExitsApp) {
+        lastRootBackPressElapsedRealtime = 0L
+    }
+    BackHandler(enabled = backExitsApp) {
         val now = android.os.SystemClock.elapsedRealtime()
-        if (now - lastLibraryBackPressElapsedRealtime <= 2_000L) {
+        if (now - lastRootBackPressElapsedRealtime <= 2_000L) {
             activity?.let { currentActivity ->
                 PlaybackService.requestShutdownForAppExit(currentActivity)
                 currentActivity.finishAndRemoveTask()
             }
         } else {
-            lastLibraryBackPressElapsedRealtime = now
+            lastRootBackPressElapsedRealtime = now
             messageManager.showInfo(appString(R.string.ui_press_return_again_to_exit_the_app))
         }
     }
@@ -1691,7 +1795,7 @@ fun MainContainer(
                                 } else ""
                                 val appName = stringResource(R.string.app_name)
                                 val titleText = when {
-                                    resolvedTitleRoute == "library" -> appString(R.string.ui_library)
+                                    resolvedTitleRoute == "library" -> appString(if (LibraryWorkspace.nas) R.string.nas_library else R.string.ui_library)
                                     resolvedTitleRoute == "library_filter" -> appString(R.string.ui_filter)
                                     resolvedTitleRoute == "search" -> appString(R.string.ui_search)
                                     resolvedTitleRoute == Routes.SearchAssist -> appString(R.string.ui_search)
@@ -1712,6 +1816,7 @@ fun MainContainer(
                                     resolvedTitleRoute == "downloads" -> appString(R.string.ui_tasks)
                                     resolvedTitleRoute == "listening_calendar" -> appString(R.string.ui_asmr_dashboard)
                                     resolvedTitleRoute == "dlsite_login" -> appString(R.string.ui_dlsite_login)
+                                    resolvedTitleRoute == "asmr_one_login" -> appString(R.string.cloud_account)
                                     resolvedTitleRoute?.startsWith("playlist_picker") == true -> appString(R.string.ui_add_to_my_lists)
                                     resolvedTitleRoute?.startsWith("album_detail") == true -> appString(R.string.ui_album_details)
                                     else -> appName
@@ -1783,6 +1888,14 @@ fun MainContainer(
                                     currentRoute
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (headerActionRoute == "groups") {
+                                        cloudGroups?.let { useCloudGroups ->
+                                            com.asmr.player.ui.asmrone.CloudSourceToggle(
+                                                cloud = useCloudGroups,
+                                                onToggle = { scope.launch { settingsDataStore.toggleCloudGroups() } },
+                                            )
+                                        }
+                                    }
                                     if (headerActionRoute != null &&
                                         (isPrimaryRoute(headerActionRoute) || headerActionRoute == "playlist_system/{type}") &&
                                         !(headerActionRoute == "settings" && settingsDetailPageVisible)
@@ -2097,7 +2210,7 @@ fun MainContainer(
                                             // 只更新图层位置，避免逐帧重录复杂列表和设置页的绘制命令。
                                             .graphicsLayer { clip = false }
                                     ) {
-                                        primaryContentStateHolder.SaveableStateProvider("primary_route:$route") {
+                                        primaryContentStateHolder.SaveableStateProvider("primary_route:$route") primaryPage@{
                                             when (route) {
                                         Routes.Library -> {
                                             PrimaryPagePreloadEffect(primaryPagePreloadState, route, primaryRouteWarming) {
@@ -2124,7 +2237,7 @@ fun MainContainer(
                                                     }
                                                 },
                                                 onOpenPlaylistPicker = { item ->
-                                                    albumBatchPlaylistPickerRequest = BatchPlaylistPickerRequest(listOf(item))
+                                                    playlistPickerItem = item
                                                 },
                                                 onOpenGroupPicker = { albumId ->
                                                     libraryGroupPickerAlbumId = albumId
@@ -2167,7 +2280,7 @@ fun MainContainer(
                                                     searchAssistInitialRequest = request
                                                     navController.navigateSingleTop(Routes.searchAssist(request.keyword))
                                                 },
-                                                onAlbumClick = searchAlbumClick@ { album, fromPurchasedOnly, hasResolvedDetail ->
+                                                onAlbumClick = searchAlbumClick@ { album, fromPurchasedOnly, fromCollectedOnly, hasResolvedDetail ->
                                                     val workNo = album.rjCode.ifBlank { album.workId }
                                                     if (workNo.isBlank()) return@searchAlbumClick
                                                     AlbumCoverHintStore.record(
@@ -2187,13 +2300,15 @@ fun MainContainer(
                                                         priceJpy = album.priceJpy,
                                                         hasAsmrOne = album.hasAsmrOne,
                                                         description = album.description,
-                                                        hasResolvedDlsiteInfo = hasResolvedDetail && !fromPurchasedOnly
+                                                        hasResolvedDlsiteInfo = hasResolvedDetail && !fromPurchasedOnly,
+                                                        collectionAvailability = album.collectionAvailability
                                                     )
                                                     openAlbumDetailFromSearch(
                                                         albumId = album.id,
                                                         rj = workNo,
                                                         preferDlsitePlay = fromPurchasedOnly,
-                                                        resourceSource = album.collectedSourceName.takeIf { !it.isNullOrBlank() }
+                                                        resourceSource = album.collectedSourceName.takeIf { fromCollectedOnly },
+                                                        asmrOneWorkId = album.asmrOneWorkId?.takeIf { it > 0 }?.toLong(),
                                                     )
                                                 },
                                                 viewModel = searchViewModel
@@ -2311,15 +2426,29 @@ fun MainContainer(
                                         }
 
                                         "groups" -> {
+                                            val useCloudGroups = cloudGroups ?: return@primaryPage
                                             val albumGroupsViewModel: AlbumGroupsViewModel = hiltViewModel(activityViewModelStoreOwner)
-                                            PrimaryPagePreloadEffect(primaryPagePreloadState, route, primaryRouteWarming) {
-                                                albumGroupsViewModel.awaitInitialContent()
+                                            key(useCloudGroups) {
+                                                PrimaryPagePreloadEffect(primaryPagePreloadState, route, primaryRouteWarming) {
+                                                    if (!useCloudGroups) albumGroupsViewModel.awaitInitialContent()
+                                                }
                                             }
                                             com.asmr.player.ui.groups.AlbumGroupsScreen(
                                                 windowSizeClass = windowSizeClass,
                                                 isActive = primaryRouteActive,
-                                                isDataActive = primaryRouteDataActive,
+                                                isDataActive = primaryRouteDataActive && (!useCloudGroups || primaryRouteActive),
                                                 scrollToTopSignal = groupsScrollToTopSignal,
+                                                cloud = useCloudGroups,
+                                                onOpenAsmrOneLogin = { navController.navigateSingleTop("asmr_one_login") },
+                                                onCloudAlbumClick = { album ->
+                                                    val workNo = album.rjCode.ifBlank { album.workId }.ifBlank { album.asmrOneWorkId?.toString().orEmpty() }
+                                                    AlbumCoverHintStore.record(album.id, workNo, album.title, album.circle, album.coverUrl)
+                                                    openAlbumDetailFromSearch(
+                                                        albumId = null,
+                                                        rj = workNo,
+                                                        asmrOneWorkId = album.asmrOneWorkId?.toLong(),
+                                                    )
+                                                },
                                                 onGroupClick = { group ->
                                                     val encoded = encodeRouteArg(group.name)
                                                     navController.navigateSingleTop("group/${group.id}/$encoded")
@@ -2352,6 +2481,7 @@ fun MainContainer(
                                                 viewModel = settingsViewModel,
                                                 libraryViewModel = libraryViewModel,
                                                 scrollToTopSignal = settingsScrollToTopSignal,
+                                                bottomNavItems = bottomNavItems,
                                                 onHorizontalControlInteractionChanged = { active ->
                                                     primaryPagerScrollLocked = active
                                                 },
@@ -2372,6 +2502,7 @@ fun MainContainer(
                                                 isActive = primaryRouteActive,
                                                 isDataActive = primaryRouteDataActive,
                                                 onOpenDlsiteLogin = { navController.navigateSingleTop("dlsite_login") },
+                                                onOpenAsmrOneLogin = { navController.navigateSingleTop("asmr_one_login") },
                                                 onOpenAlbum = { session ->
                                                     AlbumCoverHintStore.record(
                                                         albumId = session.albumId.takeIf { it > 0L },
@@ -2408,7 +2539,11 @@ fun MainContainer(
 
                 NavHost(
                                 navController = navController,
-                                startDestination = initialDestination,
+                                startDestination = if (initialDestination == "playlist_system/favorites") {
+                                    "playlist_system/{type}"
+                                } else {
+                                    initialDestination
+                                },
                                 enterTransition = {
                                     if (isAlbumDetailStackTransition(
                                             initialRoute = initialState.destination.route,
@@ -2617,6 +2752,7 @@ fun MainContainer(
                             }
                         },
                         onExitStateChanged = { albumDetailExitInProgress = it },
+                        onOpenAsmrOneLogin = { navController.navigateSingleTop("asmr_one_login") },
                         onEditRj = { currentRj ->
                             manualRjInput = currentRj
                             showManualRjDialog = true
@@ -2630,6 +2766,10 @@ fun MainContainer(
                                 .toAlbumDetailInitialTab(),
                             initialResourceSource = AlbumResourceSource.entries.firstOrNull {
                                 it.name == backStackEntry.arguments?.getString("resourceSource")
+                            },
+                            autoSelectResourceSource = remember(backStackEntry) {
+                                val previousRoute = navController.previousBackStackEntry?.destination?.route
+                                previousRoute == Routes.Search || previousRoute == Routes.HotListening
                             },
                             onPlayTracks = { album, tracks, startTrack ->
                                 scope.launch {
@@ -2657,7 +2797,7 @@ fun MainContainer(
                                 playlistsViewModel.addItemsToFavoritesInBackground(items)
                             },
                             onOpenPlaylistPicker = { item ->
-                                albumBatchPlaylistPickerRequest = BatchPlaylistPickerRequest(listOf(item))
+                                playlistPickerItem = item
                             },
                             onOpenDlsiteLogin = { navController.navigateSingleTop("dlsite_login") },
                             onOpenAlbumByRj = { targetRj, work ->
@@ -2709,6 +2849,7 @@ fun MainContainer(
                         onLocalAlbumRemoved = { removed ->
                             playerViewModel.removeAlbumFromQueue(removed.albumId, removed.mediaIds)
                         },
+                        onOpenAsmrOneLogin = { navController.navigateSingleTop("asmr_one_login") },
                         onEditRj = { currentRj ->
                             manualRjInput = currentRj
                             showManualRjDialog = true
@@ -2747,7 +2888,7 @@ fun MainContainer(
                                 playlistsViewModel.addItemsToFavoritesInBackground(items)
                             },
                             onOpenPlaylistPicker = { item ->
-                                albumBatchPlaylistPickerRequest = BatchPlaylistPickerRequest(listOf(item))
+                                playlistPickerItem = item
                             },
                             onOpenDlsiteLogin = { navController.navigateSingleTop("dlsite_login") },
                             onOpenAlbumByRj = { targetRj, work ->
@@ -2791,6 +2932,7 @@ fun MainContainer(
                             }
                         },
                         onExitStateChanged = { albumDetailExitInProgress = it },
+                        onOpenAsmrOneLogin = { navController.navigateSingleTop("asmr_one_login") },
                         onEditRj = { currentRj ->
                             manualRjInput = currentRj
                             showManualRjDialog = true
@@ -2819,7 +2961,7 @@ fun MainContainer(
                                 playerViewModel.addTrackToQueue(album, track)
                             },
                             onOpenPlaylistPicker = { item ->
-                                albumBatchPlaylistPickerRequest = BatchPlaylistPickerRequest(listOf(item))
+                                playlistPickerItem = item
                             },
                             onOpenDlsiteLogin = { navController.navigateSingleTop("dlsite_login") },
                             onOpenAlbumByRj = { targetRj, work ->
@@ -2924,7 +3066,13 @@ fun MainContainer(
                         )
                     }
                 }
-                composable("playlist_system/{type}") { backStackEntry ->
+                composable(
+                    route = "playlist_system/{type}",
+                    arguments = listOf(navArgument("type") {
+                        type = NavType.StringType
+                        defaultValue = "favorites"
+                    }),
+                ) { backStackEntry ->
                     val type = backStackEntry.arguments?.getString("type").orEmpty()
                     if (type == "favorites") {
                         Box(modifier = Modifier.fillMaxSize())
@@ -2971,6 +3119,14 @@ fun MainContainer(
                             windowSizeClass = windowSizeClass,
                             onDone = { navController.popBackStack() },
                             viewModel = dlsiteLoginViewModel
+                        )
+                    }
+                }
+                composable("asmr_one_login") {
+                    SecondaryPageBackground(topPadding = secondaryPageTopPadding) {
+                        com.asmr.player.ui.asmrone.AsmrOneLoginScreen(
+                            windowSizeClass = windowSizeClass,
+                            onDone = { navController.popBackStack() },
                         )
                     }
                 }
@@ -3129,6 +3285,14 @@ fun MainContainer(
         }
 
         if (nowPlayingVisible) {
+            val floatingLyricsEnabled by settingsViewModel.floatingLyricsEnabled.collectAsStateWithLifecycle()
+            val floatingLyricsControl = rememberFloatingLyricsControl(
+                enabled = floatingLyricsEnabled,
+                onEnabledChange = settingsViewModel::setFloatingLyricsEnabled,
+                onPermissionSettingsUnavailable = {
+                    messageManager.showError(appString(R.string.ui_unable_to_open_overlay_permission_settings))
+                }
+            )
             val playerBackdropColors = remember(colorScheme, playerBackgroundMode, coverBackgroundEnabled) {
                 playerSurfaceColors(colorScheme, playerBackgroundMode, coverBackgroundEnabled)
             }
@@ -3187,8 +3351,26 @@ fun MainContainer(
                     },
                     onShowQueue = onShowQueue,
                     onShowSleepTimer = onShowSleepTimer,
+                    floatingLyricsControl = floatingLyricsControl,
                     onOpenPlaylistPicker = { item ->
-                        nowPlayingPlaylistPickerRequest = PlaylistPickerRequest(items = listOf(item))
+                        playlistPickerItem = item
+                    },
+                    onOpenAlbumDetail = { target ->
+                        val entry = navController.currentBackStackEntry
+                        val alreadyShowingAlbum = when (entry?.destination?.route) {
+                            Routes.AlbumDetailByIdPattern ->
+                                target.albumId != null && entry.arguments?.getLong("albumId") == target.albumId
+                            Routes.AlbumDetailByRjPattern ->
+                                target.workNo != null && target.workNo.equals(entry.arguments?.getString("rj"), ignoreCase = true)
+                            else -> false
+                        }
+                        if (!alreadyShowingAlbum) {
+                            navigator.openAlbumDetail(
+                                albumId = target.albumId,
+                                rj = target.workNo.takeIf { target.albumId == null },
+                                stacked = isAlbumDetailRoute(entry?.destination?.route)
+                            )
+                        }
                     },
                     viewModel = playerViewModel,
                     playerBackgroundMode = playerBackgroundMode,
@@ -3214,46 +3396,16 @@ fun MainContainer(
                     sharedArtworkAlignment = sharedPlayerBackdropAlignment,
                     sharedCoverDragPreviewState = sharedCoverDragPreviewState
                 )
-                nowPlayingPlaylistPickerRequest?.let { request ->
-                    val playlistsViewModel: PlaylistsViewModel = hiltViewModel(activityViewModelStoreOwner)
-                    RoundedTopSheet(onDismissRequest = { nowPlayingPlaylistPickerRequest = null }) {
-                        PlaylistPickerScreen(
-                            windowSizeClass = windowSizeClass,
-                            items = request.items,
-                            onBack = { nowPlayingPlaylistPickerRequest = null },
-                            embeddedInDialog = true,
-                            viewModel = playlistsViewModel
-                        )
-                    }
-                }
-                albumBatchPlaylistPickerRequest?.let { request ->
-                    val playlistsViewModel: PlaylistsViewModel = hiltViewModel(activityViewModelStoreOwner)
-                    RoundedTopSheet(onDismissRequest = { albumBatchPlaylistPickerRequest = null }) {
-                        PlaylistPickerScreen(
-                            windowSizeClass = windowSizeClass,
-                            items = request.items,
-                            onBack = { albumBatchPlaylistPickerRequest = null },
-                            embeddedInDialog = true,
-                            viewModel = playlistsViewModel
-                        )
-                    }
-                }
             }
         }
 
-        if (!nowPlayingVisible) {
-            albumBatchPlaylistPickerRequest?.let { request ->
-                val playlistsViewModel: PlaylistsViewModel = hiltViewModel(activityViewModelStoreOwner)
-                RoundedTopSheet(onDismissRequest = { albumBatchPlaylistPickerRequest = null }) {
-                    PlaylistPickerScreen(
-                        windowSizeClass = windowSizeClass,
-                        items = request.items,
-                        onBack = { albumBatchPlaylistPickerRequest = null },
-                        embeddedInDialog = true,
-                        viewModel = playlistsViewModel
-                    )
-                }
-            }
+        playlistPickerItem?.let { item ->
+            PlaylistPickerSheet(
+                windowSizeClass = windowSizeClass,
+                items = listOf(item),
+                onDismissRequest = { playlistPickerItem = null },
+                viewModel = hiltViewModel(activityViewModelStoreOwner)
+            )
         }
 
         libraryGroupPickerAlbumId?.let { albumId ->

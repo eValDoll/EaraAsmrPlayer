@@ -29,6 +29,12 @@ import androidx.media3.common.MediaItem
 import com.asmr.player.data.repository.AlbumGroupRepository
 import com.asmr.player.data.repository.PlaylistRepository
 import com.asmr.player.ui.groups.AlbumGroupDetailContent
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import com.asmr.player.ui.common.LocalPlayerSheetBackdrop
+import com.asmr.player.ui.common.PlayerSheetBackdrop
+import com.asmr.player.ui.common.playerSheetBackdrop
+import com.asmr.player.ui.common.PlayerListSheet
 import com.asmr.player.ui.common.RoundedTopSheet
 import com.asmr.player.ui.groups.AlbumGroupPickerScreen
 import com.asmr.player.ui.groups.AlbumGroupsScreen
@@ -37,7 +43,7 @@ import com.asmr.player.ui.library.LibraryScreen
 import com.asmr.player.ui.player.PlayerViewModel
 import com.asmr.player.ui.player.QueueSheetContent
 import com.asmr.player.ui.playlists.PlaylistDetailContent
-import com.asmr.player.ui.playlists.PlaylistPickerScreen
+import com.asmr.player.ui.playlists.PlaylistPickerSheet
 import com.asmr.player.ui.playlists.PlaylistsScreen
 import com.asmr.player.ui.search.SearchScreen
 import com.asmr.player.ui.settings.SettingsScreen
@@ -79,14 +85,17 @@ class BenchmarkHarnessActivity : ComponentActivity() {
             val windowSizeClass = calculateWindowSizeClass(this@BenchmarkHarnessActivity)
             AsmrPlayerTheme {
                 Surface(color = MaterialTheme.colorScheme.background) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        BenchmarkHarnessRoot(
-                            scenario = scenario,
-                            windowSizeClass = windowSizeClass,
-                            uiState = uiState,
-                            playlistRepository = playlistRepository.get(),
-                            albumGroupRepository = albumGroupRepository.get()
-                        )
+                    val backdrop = remember { PlayerSheetBackdrop() }
+                    CompositionLocalProvider(LocalPlayerSheetBackdrop provides backdrop) {
+                        Box(modifier = Modifier.fillMaxSize().playerSheetBackdrop(backdrop)) {
+                            BenchmarkHarnessRoot(
+                                scenario = scenario,
+                                windowSizeClass = windowSizeClass,
+                                uiState = uiState,
+                                playlistRepository = playlistRepository.get(),
+                                albumGroupRepository = albumGroupRepository.get()
+                            )
+                        }
                     }
                 }
             }
@@ -138,7 +147,7 @@ private fun BenchmarkHarnessRoot(
             val content: @Composable () -> Unit = {
                 BenchmarkReadyContent(scenario, windowSizeClass, uiState.seedSummary, playlistRepository, albumGroupRepository)
             }
-            if (scenario == BenchmarkScenario.PlaylistPicker || scenario == BenchmarkScenario.GroupPicker) {
+            if (scenario == BenchmarkScenario.GroupPicker) {
                 RoundedTopSheet(onDismissRequest = {}, content = content)
             } else {
                 content()
@@ -207,7 +216,7 @@ private fun BenchmarkScenarioScreen(
         BenchmarkScenario.SearchNetwork -> {
             SearchScreen(
                 windowSizeClass = windowSizeClass,
-                onAlbumClick = { _, _, _ -> }
+                onAlbumClick = { _, _, _, _ -> }
             )
         }
 
@@ -253,7 +262,7 @@ private fun BenchmarkScenarioScreen(
         }
 
         BenchmarkScenario.PlaylistPicker -> {
-            PlaylistPickerScreen(
+            PlaylistPickerSheet(
                 windowSizeClass = windowSizeClass,
                 items = listOf(
                     MediaItem.Builder()
@@ -267,8 +276,7 @@ private fun BenchmarkScenarioScreen(
                         )
                         .build()
                 ),
-                onBack = {},
-                embeddedInDialog = true
+                onDismissRequest = {}
             )
         }
 
@@ -311,10 +319,12 @@ private fun BenchmarkScenarioScreen(
 
         BenchmarkScenario.Queue -> {
             val playerViewModel: PlayerViewModel = hiltViewModel()
-            QueueSheetContent(
-                viewModel = playerViewModel,
-                onDismiss = {}
-            )
+            PlayerListSheet(onDismissRequest = {}) { dismiss ->
+                QueueSheetContent(
+                    viewModel = playerViewModel,
+                    onDismiss = dismiss
+                )
+            }
         }
 
         BenchmarkScenario.Settings -> {

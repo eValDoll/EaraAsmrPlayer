@@ -26,13 +26,6 @@ import javax.inject.Singleton
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-data class ResolvedDownloadPaths(
-    val destinationRoot: String,
-    val targetDir: String,
-    val taskRootDir: String,
-    val albumRootDir: String,
-)
-
 sealed interface DownloadDirectoryChangeResult {
     data object Changed : DownloadDirectoryChangeResult
     data object Unchanged : DownloadDirectoryChangeResult
@@ -56,12 +49,12 @@ class DownloadDirectoryCoordinator @Inject constructor(
 
     suspend fun <T> withDirectoryLock(
         scopeFactory: (DownloadDestination) -> LocalFileScope,
-        block: suspend () -> T,
+        block: suspend (DownloadDestination) -> T,
     ): T = withContext(Dispatchers.IO) { withDirectoryLockInternal(scopeFactory, block) }
 
     private suspend fun <T> withDirectoryLockInternal(
         scopeFactory: (DownloadDestination) -> LocalFileScope,
-        block: suspend () -> T,
+        block: suspend (DownloadDestination) -> T,
     ): T {
         while (true) {
             val destination = destinationStore.current()
@@ -70,9 +63,11 @@ class DownloadDirectoryCoordinator @Inject constructor(
                 trackIds.isEmpty() || !scope.overlaps(fileScopes.tracks(trackIds))
             }
             var result: Result<T>? = null
-            LocalFileOperationCoordinator.shared.withOperation(LocalFileOperation.DOWNLOAD, scope = scope) {
+            LocalFileOperationCoordinator.shared.withOperation(
+                LocalFileOperation.DOWNLOAD, resource = scope.roots.sorted().joinToString("\n"), scope = scope,
+            ) {
                 if (destinationStore.current() == destination && !fileScopes.hasSubtitles(scope)) {
-                    result = Result.success(mutex.withLock { block() })
+                    result = Result.success(block(destination))
                 }
             }
             result?.let { return it.getOrThrow() }
@@ -95,37 +90,6 @@ class DownloadDirectoryCoordinator @Inject constructor(
             }
         }
         return original + LocalFileScope(roots = plannedRoots)
-    }
-
-    suspend fun currentDestination(): DownloadDestination = destinationStore.current()
-
-    suspend fun resolveLegacyPaths(targetDir: String, taskRootDir: String): ResolvedDownloadPaths {
-        val destination = destinationStore.current()
-        if (destination is DownloadDestination.DocumentTree && !storage.hasPersistedWritePermission(destination.root)) {
-            error(appString(R.string.ui_download_directory_permission_has_expired))
-        }
-
-        val defaultRoot = destinationStore.defaultDestination().root
-        val targetRelative = relativeToDefaultRoot(targetDir, defaultRoot)
-        val taskRelative = relativeToDefaultRoot(taskRootDir, defaultRoot)
-        val albumRelative = taskRelative.substringBefore('/').ifBlank {
-            targetRelative.substringBefore('/').ifBlank { File(taskRootDir).name }
-        }
-        return if (destination is DownloadDestination.Default) {
-            ResolvedDownloadPaths(
-                destinationRoot = destination.root,
-                targetDir = targetDir,
-                taskRootDir = taskRootDir,
-                albumRootDir = File(destination.root, albumRelative).absolutePath,
-            )
-        } else {
-            ResolvedDownloadPaths(
-                destinationRoot = destination.root,
-                targetDir = storage.resolveDirectory(destination.root, targetRelative),
-                taskRootDir = storage.resolveDirectory(destination.root, taskRelative),
-                albumRootDir = storage.resolveDirectory(destination.root, albumRelative),
-            )
-        }
     }
 
     suspend fun changeDestination(newDestination: DownloadDestination): DownloadDirectoryChangeResult {

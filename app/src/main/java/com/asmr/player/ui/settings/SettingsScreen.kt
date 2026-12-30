@@ -2,15 +2,15 @@ package com.asmr.player.ui.settings
 
 import com.asmr.player.i18n.appString
 import com.asmr.player.R
-
+import com.asmr.player.nas.LibraryWorkspace
 import com.asmr.player.ui.common.LocalTabletLayout
+import com.asmr.player.ui.nav.BottomChromeNavItem
+import com.asmr.player.ui.nav.bottomChromeNavItems
 import com.asmr.player.ui.common.LocalMainHeaderPadding
 import com.asmr.player.ui.common.DeferredPageItem
-
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
-import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -86,14 +86,12 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.asmr.player.BuildConfig
 import com.asmr.player.cache.AppCacheLimits
 import com.asmr.player.cache.AppCacheState
 import com.asmr.player.data.remote.download.DownloadDestination
 import com.asmr.player.data.settings.CoverPreviewMode
+import com.asmr.player.data.settings.DOWNLOAD_CONCURRENCY_RANGE
 import com.asmr.player.data.settings.DeepSeekReasoningEffort
 import com.asmr.player.data.settings.DeepSeekTranslationSettings
 import com.asmr.player.data.settings.LyricsPageSettings
@@ -125,6 +123,7 @@ import com.asmr.player.ui.common.resolveMainPageBackgroundColor
 import com.asmr.player.ui.common.smoothScrollToTop
 import com.asmr.player.ui.common.withAddedBottomPadding
 import com.asmr.player.ui.common.collectAsStateWhileActive
+import com.asmr.player.ui.common.rememberFloatingLyricsControl
 import com.asmr.player.ui.update.launchDownloadedApkInstall
 import com.asmr.player.util.Formatting
 import java.io.File
@@ -174,7 +173,7 @@ private fun settingsDetailExitTransition() = slideOutHorizontally(
     targetOffsetX = { fullWidth -> fullWidth },
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     windowSizeClass: WindowSizeClass,
@@ -185,6 +184,7 @@ fun SettingsScreen(
     scrollToTopSignal: Long = 0L,
     onHorizontalControlInteractionChanged: (Boolean) -> Unit = {},
     onDetailPageChanged: (Boolean) -> Unit = {},
+    bottomNavItems: List<BottomChromeNavItem> = remember { bottomChromeNavItems() },
 ) {
     val tabletLayout = LocalTabletLayout.current
     val twoPane = tabletLayout.twoPane
@@ -243,6 +243,7 @@ fun SettingsScreen(
     val autoUpdateCheckEnabled by viewModel.autoUpdateCheckEnabled.collectAsStateWhileActive(aboutDataActive)
     val scanRoots by libraryViewModel.scanRoots.collectAsStateWhileActive(localLibraryDataActive)
     val downloadDestination by viewModel.downloadDestination.collectAsStateWhileActive(localLibraryDataActive)
+    val downloadConcurrency by viewModel.downloadConcurrency.collectAsStateWhileActive(localLibraryDataActive)
     val bulkProgress by libraryViewModel.bulkProgress.collectAsStateWhileActive(localLibraryDataActive)
     val isGlobalSyncRunning by libraryViewModel.isGlobalSyncRunning.collectAsStateWhileActive(localLibraryDataActive)
     val context = LocalContext.current
@@ -270,22 +271,18 @@ fun SettingsScreen(
         disabledInactiveBorderColor = colorScheme.primaryStrong.copy(alpha = 0.2f)
     )
     
-    var overlayGranted by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
-    if (lyricsDataActive) {
-        val lifecycleOwner = LocalLifecycleOwner.current
-        DisposableEffect(lifecycleOwner, context) {
-            val observer = LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_RESUME) {
-                    overlayGranted = Settings.canDrawOverlays(context)
-                }
-            }
-            lifecycleOwner.lifecycle.addObserver(observer)
-            onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-        }
-    }
+    val floatingLyricsControl = rememberFloatingLyricsControl(
+        enabled = floatingLyricsEnabled,
+        onEnabledChange = viewModel::setFloatingLyricsEnabled,
+        onPermissionSettingsUnavailable = {
+            libraryViewModel.messageManager.showError(appString(R.string.ui_unable_to_open_overlay_permission_settings))
+        },
+        active = lyricsDataActive
+    )
     var activeTipKey by remember { mutableStateOf<String?>(null) }
     var searchBlockedKeywordInput by rememberSaveable { mutableStateOf("") }
     var showClearAppCacheConfirmation by remember { mutableStateOf(false) }
+    var showBottomNavigationOrder by rememberSaveable { mutableStateOf(false) }
     var pendingDeleteSubtitleModelId by remember { mutableStateOf<String?>(null) }
     val subtitleModelSourceIds = remember {
         mutableStateMapOf<String, String>().apply {
@@ -300,10 +297,6 @@ fun SettingsScreen(
     }
     DisposableEffect(onHorizontalControlInteractionChanged) {
         onDispose { onHorizontalControlInteractionChanged(false) }
-    }
-    val overlayLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        overlayGranted = Settings.canDrawOverlays(context)
-        viewModel.setFloatingLyricsEnabled(overlayGranted)
     }
     val pickRootLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree(),
@@ -349,6 +342,17 @@ fun SettingsScreen(
     BackHandler(enabled = isActive && !twoPane && selectedSection != null) {
         selectedSection = null
     }
+    if (isActive && appearanceDataActive && showBottomNavigationOrder) {
+        BottomNavigationOrderDialog(
+            items = bottomNavItems,
+            onDismiss = { showBottomNavigationOrder = false },
+            onSave = { routes ->
+                viewModel.setBottomNavigationOrder(routes)
+                showBottomNavigationOrder = false
+            },
+        )
+    }
+
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = Color.Transparent,
@@ -361,6 +365,7 @@ fun SettingsScreen(
                 retainedSection = null
             }
             deepSeekApiKeyInput = ""
+            showBottomNavigationOrder = false
             rootListState.stopScroll(MutatePriority.PreventUserInput)
             detailListState.stopScroll(MutatePriority.PreventUserInput)
         }
@@ -438,195 +443,248 @@ fun SettingsScreen(
                     }
 
                 if (currentSection == SettingsSection.LocalLibrary) {
-                    item(key = "group:local") {
+                    val localStorage = !LibraryWorkspace.nas
+                    val libraryButtonColors = ButtonColors(
+                        containerColor = colorScheme.primarySoft,
+                        contentColor = if (colorScheme.isDark) colorScheme.onPrimaryContainer else colorScheme.primaryStrong,
+                        disabledContainerColor = colorScheme.primarySoft.copy(alpha = 0.48f),
+                        disabledContentColor = colorScheme.textTertiary,
+                    )
+                    val libraryTextButtonColors = ButtonColors(
+                        containerColor = Color.Transparent,
+                        contentColor = colorScheme.primaryStrong,
+                        disabledContainerColor = Color.Transparent,
+                        disabledContentColor = colorScheme.textTertiary,
+                    )
+                    item(key = "storage_mode") {
+                        SettingsDetailCard { WebDavStorageSection(segmentedButtonColors, viewModel::switchLibrary) }
+                    }
+                    item(key = "library_downloads") {
                         SettingsDetailCard {
-                val isDark = AsmrTheme.colorScheme.isDark
-                val buttonColors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = colorScheme.primarySoft,
-                    contentColor = if (isDark) colorScheme.onPrimaryContainer else colorScheme.primaryStrong
-                )
-
-                Text(androidx.compose.ui.res.stringResource(R.string.ui_download_catalog), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = Color.Transparent,
-                    contentColor = colorScheme.onSurface,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Text(downloadDestination.label, style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            text = downloadDestination.displayPath,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colorScheme.textSecondary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            FilledTonalButton(
-                                onClick = {
-                                    viewModel.requestDownloadDirectoryChange {
-                                        pickDownloadRootLauncher.launch(null)
-                                    }
-                                },
-                                modifier = Modifier.weight(1f),
-                                colors = buttonColors,
-                                enabled = !isGlobalSyncRunning,
-                            ) {
-                                Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = buttonColors.contentColor)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(androidx.compose.ui.res.stringResource(R.string.ui_select_directory))
-                            }
-                            TextButton(
-                                onClick = {
-                                    viewModel.requestDownloadDirectoryChange {
-                                        pendingDownloadDestination = DownloadDestination.Default(
-                                            root = File(context.getExternalFilesDir(null), "albums").absolutePath,
-                                        )
-                                    }
-                                },
-                                enabled = downloadDestination is DownloadDestination.DocumentTree && !isGlobalSyncRunning,
-                            ) {
-                                Text(androidx.compose.ui.res.stringResource(R.string.ui_reset_default))
-                            }
-                        }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    FilledTonalButton(
-                        onClick = { libraryViewModel.scanAllRoots() },
-                        modifier = Modifier.weight(1f),
-                        colors = buttonColors,
-                        enabled = !isGlobalSyncRunning
-                    ) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = null, tint = buttonColors.contentColor)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(androidx.compose.ui.res.stringResource(R.string.ui_refresh_local))
-                    }
-                    FilledTonalButton(
-                        onClick = { libraryViewModel.syncMetadata() },
-                        modifier = Modifier.weight(1f),
-                        colors = buttonColors,
-                        enabled = !isGlobalSyncRunning
-                    ) {
-                        Icon(Icons.Rounded.CloudSync, contentDescription = null, tint = buttonColors.contentColor)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(androidx.compose.ui.res.stringResource(R.string.ui_cloud_sync))
-                    }
-                }
-
-                FilledTonalButton(
-                    onClick = { pickRootLauncher.launch(null) },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = buttonColors
-                ) {
-                    Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = buttonColors.contentColor)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(androidx.compose.ui.res.stringResource(R.string.ui_add_directory))
-                }
-
-                bulkProgress?.let { progress ->
-                    val title = when (progress.phase) {
-                        BulkPhase.ScanningLocal -> appString(R.string.ui_scanning_local_library)
-                        BulkPhase.SyncingCloud -> appString(R.string.ui_cloud_sync_in_progress)
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = colorScheme.surface.copy(alpha = 0.35f),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                    if (progress.currentAlbumTitle.isNotBlank()) {
-                                        Text(
-                                            text = appString(R.string.ui_album_456ccf, progress.current, progress.total, progress.currentAlbumTitle),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = colorScheme.textSecondary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    } else {
-                                        Text(
-                                            text = appString(R.string.ui_progress, progress.current, progress.total),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = colorScheme.textSecondary
-                                        )
-                                    }
-                                }
-                                TextButton(onClick = { libraryViewModel.cancelBulkTask() }) { Text(androidx.compose.ui.res.stringResource(R.string.ui_cancel)) }
-                            }
-                            if (progress.total > 0) {
-                                LinearProgressIndicator(
-                                    progress = { progress.fraction },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            } else {
-                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                            }
-                            if (progress.currentFile.isNotBlank()) {
+                            Text(
+                                appString(R.string.ui_download_catalog),
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(downloadDestination.label, style = MaterialTheme.typography.bodyMedium)
                                 Text(
-                                    text = appString(R.string.ui_scanning, progress.currentFile),
+                                    text = downloadDestination.displayPath,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colorScheme.textSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
+                            }
+                            if (localStorage) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilledTonalButton(
+                                        onClick = {
+                                            viewModel.requestDownloadDirectoryChange { pickDownloadRootLauncher.launch(null) }
+                                        },
+                                        colors = libraryButtonColors,
+                                        enabled = !isGlobalSyncRunning,
+                                    ) {
+                                        Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(appString(R.string.ui_select_directory))
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            viewModel.requestDownloadDirectoryChange {
+                                                pendingDownloadDestination = DownloadDestination.Default(
+                                                    root = File(context.getExternalFilesDir(null), LibraryWorkspace.name("albums")).absolutePath,
+                                                )
+                                            }
+                                        },
+                                        colors = libraryTextButtonColors,
+                                        enabled = downloadDestination is DownloadDestination.DocumentTree && !isGlobalSyncRunning,
+                                    ) {
+                                        Text(appString(R.string.ui_reset_default))
+                                    }
+                                }
+                            }
+                            var draftConcurrency by remember(downloadConcurrency) {
+                                mutableFloatStateOf(downloadConcurrency.toFloat())
+                            }
+                            SettingsSliderRow(
+                                text = appString(R.string.ui_download_concurrency, draftConcurrency.roundToInt()),
+                                value = draftConcurrency,
+                                range = DOWNLOAD_CONCURRENCY_RANGE.first.toFloat()..DOWNLOAD_CONCURRENCY_RANGE.last.toFloat(),
+                                stepSize = 1f,
+                                onValueChange = { draftConcurrency = it },
+                                onValueChangeFinished = { viewModel.setDownloadConcurrency(draftConcurrency.roundToInt()) },
+                                colors = SliderDefaults.colors(
+                                    thumbColor = colorScheme.primaryStrong,
+                                    activeTrackColor = colorScheme.primaryStrong,
+                                    inactiveTrackColor = colorScheme.primarySoft,
+                                    activeTickColor = colorScheme.onPrimary,
+                                    inactiveTickColor = colorScheme.primaryStrong,
+                                ),
+                                onHorizontalControlInteractionChanged = onHorizontalControlInteractionChanged,
+                            )
+                        }
+                    }
+                    item(key = "library_maintenance") {
+                        SettingsDetailCard {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                FilledTonalButton(
+                                    onClick = { libraryViewModel.scanAllRoots() },
+                                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                                    colors = libraryButtonColors,
+                                    enabled = !isGlobalSyncRunning,
+                                ) {
+                                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        appString(if (localStorage) R.string.ui_refresh_local else R.string.ui_refresh_nas),
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
+                                FilledTonalButton(
+                                    onClick = { libraryViewModel.syncMetadata() },
+                                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                                    colors = libraryButtonColors,
+                                    enabled = !isGlobalSyncRunning,
+                                ) {
+                                    Icon(Icons.Rounded.CloudSync, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(appString(R.string.ui_cloud_sync), textAlign = TextAlign.Center)
+                                }
+                            }
+                            bulkProgress?.let { progress ->
+                                val title = when (progress.phase) {
+                                    BulkPhase.ScanningLocal -> appString(
+                                        if (localStorage) R.string.ui_scanning_local_library else R.string.ui_scanning_nas,
+                                    )
+                                    BulkPhase.SyncingCloud -> appString(R.string.ui_cloud_sync_in_progress)
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = colorScheme.surface.copy(alpha = 0.35f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                                if (progress.currentAlbumTitle.isNotBlank()) {
+                                                    Text(
+                                                        text = appString(R.string.ui_album_456ccf, progress.current, progress.total, progress.currentAlbumTitle),
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = colorScheme.textSecondary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                } else {
+                                                    Text(
+                                                        text = appString(R.string.ui_progress, progress.current, progress.total),
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = colorScheme.textSecondary
+                                                    )
+                                                }
+                                            }
+                                            TextButton(
+                                                onClick = { libraryViewModel.cancelBulkTask() },
+                                                colors = libraryTextButtonColors,
+                                            ) {
+                                                Text(appString(R.string.ui_cancel))
+                                            }
+                                        }
+                                        if (progress.total > 0) {
+                                            LinearProgressIndicator(
+                                                progress = { progress.fraction },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                color = colorScheme.primaryStrong,
+                                                trackColor = colorScheme.primarySoft,
+                                            )
+                                        } else {
+                                            LinearProgressIndicator(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                color = colorScheme.primaryStrong,
+                                                trackColor = colorScheme.primarySoft,
+                                            )
+                                        }
+                                        if (progress.currentFile.isNotBlank()) {
+                                            Text(
+                                                text = appString(R.string.ui_scanning, progress.currentFile),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = colorScheme.textSecondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
-                }
-
-                Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(androidx.compose.ui.res.stringResource(R.string.ui_directory_added), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                    if (scanRoots.isEmpty()) {
-                        Text(androidx.compose.ui.res.stringResource(R.string.ui_none_yet), style = MaterialTheme.typography.bodySmall, color = colorScheme.textSecondary)
-                    } else {
-                        scanRoots.forEach { root ->
-                            val label = remember(root) { formatTreeRootLabel(root) }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(label, style = MaterialTheme.typography.bodyMedium)
+                    if (localStorage) {
+                        item(key = "library_scan_roots") {
+                            SettingsDetailCard {
+                                Text(appString(R.string.ui_directory_added), style = MaterialTheme.typography.titleSmall)
+                                if (scanRoots.isEmpty()) {
                                     Text(
-                                        documentTreeDisplayPath(context, root),
+                                        appString(R.string.ui_none_yet),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = colorScheme.textSecondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
-                                IconButton(onClick = { libraryViewModel.scanSingleRoot(root) }, enabled = !isGlobalSyncRunning) {
-                                    Icon(Icons.Rounded.Refresh, contentDescription = null, tint = colorScheme.onSurface)
+                                scanRoots.forEach { root ->
+                                    val label = remember(root) { formatTreeRootLabel(root) }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(label, style = MaterialTheme.typography.bodyMedium)
+                                            Text(
+                                                documentTreeDisplayPath(context, root),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = colorScheme.textSecondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        val rootActionColors = IconButtonDefaults.iconButtonColors(
+                                            contentColor = colorScheme.onSurface,
+                                            disabledContentColor = colorScheme.textTertiary,
+                                        )
+                                        IconButton(
+                                            onClick = { libraryViewModel.scanSingleRoot(root) },
+                                            enabled = !isGlobalSyncRunning,
+                                            colors = rootActionColors,
+                                        ) {
+                                            Icon(Icons.Rounded.Refresh, contentDescription = appString(R.string.ui_refresh_local))
+                                        }
+                                        IconButton(
+                                            onClick = { libraryViewModel.syncMetadataForRoot(root) },
+                                            enabled = !isGlobalSyncRunning,
+                                            colors = rootActionColors,
+                                        ) {
+                                            Icon(Icons.Rounded.CloudSync, contentDescription = appString(R.string.ui_cloud_sync))
+                                        }
+                                        IconButton(onClick = { pendingRemoveRoot = root }, colors = rootActionColors) {
+                                            Icon(Icons.Rounded.Delete, contentDescription = appString(R.string.ui_delete))
+                                        }
+                                    }
                                 }
-                                IconButton(onClick = { libraryViewModel.syncMetadataForRoot(root) }, enabled = !isGlobalSyncRunning) {
-                                    Icon(Icons.Rounded.CloudSync, contentDescription = null, tint = colorScheme.onSurface)
-                                }
-                                IconButton(onClick = { pendingRemoveRoot = root }) {
-                                    Icon(Icons.Rounded.Delete, contentDescription = null, tint = colorScheme.onSurface)
+                                FilledTonalButton(
+                                    onClick = { pickRootLauncher.launch(null) },
+                                    colors = libraryButtonColors,
+                                ) {
+                                    Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(appString(R.string.ui_add_directory))
                                 }
                             }
-                            }
+                        }
                     }
-                }
-            }
-        }
                 }
 
                 if (currentSection == SettingsSection.BlockedKeywords) {
@@ -652,6 +710,29 @@ fun SettingsScreen(
                 if (currentSection == SettingsSection.Appearance) {
                     item(key = "group:appearance") {
                         SettingsDetailCard {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(role = androidx.compose.ui.semantics.Role.Button) {
+                                        showBottomNavigationOrder = true
+                                    }
+                                    .heightIn(min = 48.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = appString(R.string.ui_bottom_navigation_order),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colorScheme.textPrimary,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Icon(
+                                    imageVector = Icons.Rounded.ChevronRight,
+                                    contentDescription = null,
+                                    tint = colorScheme.textSecondary,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
                             Text(androidx.compose.ui.res.stringResource(R.string.ui_theme_mode), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                 ThemeModeChip(
@@ -777,19 +858,21 @@ fun SettingsScreen(
                                 checked = coverBackgroundEnabled,
                                 onCheckedChange = viewModel::setCoverBackgroundEnabled
                             )
-                            Row(
+                            FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text(androidx.compose.ui.res.stringResource(R.string.ui_background_cover_preview_method), style = MaterialTheme.typography.bodyMedium)
-                                PreviewModeInfoTip(
-                                    active = activeTipKey == "cover_preview_mode",
-                                    onToggle = {
-                                        activeTipKey = if (activeTipKey == "cover_preview_mode") null else "cover_preview_mode"
-                                    }
-                                )
-                                Spacer(modifier = Modifier.weight(1f))
-                                SingleChoiceSegmentedButtonRow {
+                                Row(modifier = Modifier.align(Alignment.CenterVertically), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(androidx.compose.ui.res.stringResource(R.string.ui_background_cover_preview_method), style = MaterialTheme.typography.bodyMedium)
+                                    PreviewModeInfoTip(
+                                        active = activeTipKey == "cover_preview_mode",
+                                        onToggle = {
+                                            activeTipKey = if (activeTipKey == "cover_preview_mode") null else "cover_preview_mode"
+                                        }
+                                    )
+                                }
+                                SingleChoiceSegmentedButtonRow(modifier = Modifier.align(Alignment.CenterVertically)) {
                                     SegmentedButton(
                                         selected = coverPreviewMode == CoverPreviewMode.Disabled,
                                         onClick = { viewModel.setCoverPreviewMode(CoverPreviewMode.Disabled) },
@@ -934,30 +1017,115 @@ fun SettingsScreen(
 
                 // 歌词
                 if (currentSection == SettingsSection.Lyrics) {
-                    item(key = "group:lyrics") {
+                    item(key = "group:floating_lyrics") {
                         SettingsDetailCard {
                             SettingsToggleRow(
                                 text = appString(R.string.ui_turn_on_floating_lyrics),
-                                checked = floatingLyricsEnabled && overlayGranted,
-                                onCheckedChange = { enabled ->
-                                    overlayGranted = Settings.canDrawOverlays(context)
-                                    viewModel.setFloatingLyricsEnabled(enabled && overlayGranted)
-                                    if (enabled && !overlayGranted) {
-                                        val intent = Intent(
-                                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                            Uri.parse("package:${context.packageName}")
+                                checked = floatingLyricsControl.checked,
+                                onCheckedChange = floatingLyricsControl.onCheckedChange
+                            )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f))
+                            Text(androidx.compose.ui.res.stringResource(R.string.ui_suspended_lyrics_details), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+
+                            if (floatingLyricsControl.checked) {
+                                SettingsSliderRow(
+                                    text = appString(R.string.ui_floating_lyrics_background_transparency, ((1f - floatingSettings.backgroundOpacity) * 100).roundToInt()),
+                                    value = 1f - floatingSettings.backgroundOpacity,
+                                    range = 0f..1f,
+                                    onValueChange = { viewModel.updateFloatingLyricsSettings(floatingSettings.copy(backgroundOpacity = 1f - it)) },
+                                    onHorizontalControlInteractionChanged = onHorizontalControlInteractionChanged
+                                )
+
+                                SettingsSliderRow(
+                                    text = appString(R.string.ui_font_size, floatingSettings.size.toInt()),
+                                    value = floatingSettings.size,
+                                    range = 12f..32f,
+                                    onValueChange = { viewModel.updateFloatingLyricsSettings(floatingSettings.copy(size = it)) },
+                                    onHorizontalControlInteractionChanged = onHorizontalControlInteractionChanged
+                                )
+
+                                SettingsSliderRow(
+                                    text = appString(R.string.ui_vertical_position_y_axis),
+                                    value = floatingSettings.yOffset.toFloat(),
+                                    range = 0f..2000f,
+                                    onValueChange = { viewModel.updateFloatingLyricsSettings(floatingSettings.copy(yOffset = it.toInt())) },
+                                    onHorizontalControlInteractionChanged = onHorizontalControlInteractionChanged
+                                )
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(androidx.compose.ui.res.stringResource(R.string.ui_alignment), style = MaterialTheme.typography.bodyMedium)
+                                    Spacer(modifier = Modifier.weight(1f))
+                                    SingleChoiceSegmentedButtonRow {
+                                        SegmentedButton(
+                                            selected = floatingSettings.align == 0,
+                                            onClick = { viewModel.updateFloatingLyricsSettings(floatingSettings.copy(align = 0)) },
+                                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
+                                            colors = segmentedButtonColors,
+                                            icon = {},
+                                            label = { Icon(Icons.AutoMirrored.Rounded.FormatAlignLeft, null) }
                                         )
-                                        runCatching {
-                                            overlayLauncher.launch(intent)
-                                        }.recoverCatching {
-                                            overlayLauncher.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
-                                        }.onFailure {
-                                            libraryViewModel.messageManager.showError(appString(R.string.ui_unable_to_open_overlay_permission_settings))
+                                        SegmentedButton(
+                                            selected = floatingSettings.align == 1,
+                                            onClick = { viewModel.updateFloatingLyricsSettings(floatingSettings.copy(align = 1)) },
+                                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
+                                            colors = segmentedButtonColors,
+                                            icon = {},
+                                            label = { Icon(Icons.Rounded.FormatAlignCenter, null) }
+                                        )
+                                        SegmentedButton(
+                                            selected = floatingSettings.align == 2,
+                                            onClick = { viewModel.updateFloatingLyricsSettings(floatingSettings.copy(align = 2)) },
+                                            shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
+                                            colors = segmentedButtonColors,
+                                            icon = {},
+                                            label = { Icon(Icons.AutoMirrored.Rounded.FormatAlignRight, null) }
+                                        )
+                                    }
+                                }
+
+                                val presetColors = remember {
+                                    listOf(
+                                        0xFFFFFFFF.toInt(),
+                                        0xFFFFE14D.toInt(),
+                                        0xFF39D5FF.toInt(),
+                                        0xFF5CFF95.toInt(),
+                                        0xFFFF5FA2.toInt()
+                                    )
+                                }
+                                Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text(androidx.compose.ui.res.stringResource(R.string.ui_lyrics_color), style = MaterialTheme.typography.bodyMedium)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        presetColors.forEach { c ->
+                                            val selected = floatingSettings.color == c
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(30.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color(c))
+                                                    .border(
+                                                        width = if (selected) 2.dp else 1.dp,
+                                                        color = if (selected) colorScheme.primary else colorScheme.onSurface.copy(alpha = 0.25f),
+                                                        shape = CircleShape
+                                                    )
+                                                    .clickable { viewModel.updateFloatingLyricsSettings(floatingSettings.copy(color = c)) }
+                                            )
                                         }
                                     }
                                 }
-                            )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
+
+                                SettingsToggleRow(
+                                    text = appString(R.string.ui_click_to_penetrate_lock_position),
+                                    checked = !floatingSettings.touchable,
+                                    onCheckedChange = { viewModel.updateFloatingLyricsSettings(floatingSettings.copy(touchable = !it)) }
+                                )
+                            }
+                        }
+                    }
+                    item(key = "group:lyrics") {
+                        SettingsDetailCard {
                             NowPlayingLyricsSettingsSection(
                                 settings = nowPlayingLyricsSettings,
                                 onSettingsChange = viewModel::updateNowPlayingLyricsSettings,
@@ -972,99 +1140,8 @@ fun SettingsScreen(
                                 onSettingsChange = { next -> viewModel.updateLyricsPageSettings(next) },
                                 onHorizontalControlInteractionChanged = onHorizontalControlInteractionChanged
                             )
-
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f))
-                        Text(androidx.compose.ui.res.stringResource(R.string.ui_suspended_lyrics_details), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-
-                        if (floatingLyricsEnabled && overlayGranted) {
-                            SettingsSliderRow(
-                                text = appString(R.string.ui_font_size, floatingSettings.size.toInt()),
-                                value = floatingSettings.size,
-                                range = 12f..32f,
-                                onValueChange = { viewModel.updateFloatingLyricsSettings(floatingSettings.copy(size = it)) },
-                                onHorizontalControlInteractionChanged = onHorizontalControlInteractionChanged
-                            )
-
-                            SettingsSliderRow(
-                                text = appString(R.string.ui_vertical_position_y_axis),
-                                value = floatingSettings.yOffset.toFloat(),
-                                range = 0f..2000f,
-                                onValueChange = { viewModel.updateFloatingLyricsSettings(floatingSettings.copy(yOffset = it.toInt())) },
-                                onHorizontalControlInteractionChanged = onHorizontalControlInteractionChanged
-                            )
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(androidx.compose.ui.res.stringResource(R.string.ui_alignment), style = MaterialTheme.typography.bodyMedium)
-                                Spacer(modifier = Modifier.weight(1f))
-                                SingleChoiceSegmentedButtonRow {
-                                    SegmentedButton(
-                                        selected = floatingSettings.align == 0,
-                                        onClick = { viewModel.updateFloatingLyricsSettings(floatingSettings.copy(align = 0)) },
-                                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
-                                        colors = segmentedButtonColors,
-                                        icon = {},
-                                        label = { Icon(Icons.AutoMirrored.Rounded.FormatAlignLeft, null) }
-                                    )
-                                    SegmentedButton(
-                                        selected = floatingSettings.align == 1,
-                                        onClick = { viewModel.updateFloatingLyricsSettings(floatingSettings.copy(align = 1)) },
-                                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
-                                        colors = segmentedButtonColors,
-                                        icon = {},
-                                        label = { Icon(Icons.Rounded.FormatAlignCenter, null) }
-                                    )
-                                    SegmentedButton(
-                                        selected = floatingSettings.align == 2,
-                                        onClick = { viewModel.updateFloatingLyricsSettings(floatingSettings.copy(align = 2)) },
-                                        shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
-                                        colors = segmentedButtonColors,
-                                        icon = {},
-                                        label = { Icon(Icons.AutoMirrored.Rounded.FormatAlignRight, null) }
-                                    )
-                                }
-                            }
-
-                            val presetColors = remember {
-                                listOf(
-                                    0xFFFFFFFF.toInt(),
-                                    0xFFFFE14D.toInt(),
-                                    0xFF39D5FF.toInt(),
-                                    0xFF5CFF95.toInt(),
-                                    0xFFFF5FA2.toInt()
-                                )
-                            }
-                            Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text(androidx.compose.ui.res.stringResource(R.string.ui_lyrics_color), style = MaterialTheme.typography.bodyMedium)
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    presetColors.forEach { c ->
-                                        val selected = floatingSettings.color == c
-                                        Box(
-                                            modifier = Modifier
-                                                .size(30.dp)
-                                                .clip(CircleShape)
-                                                .background(Color(c))
-                                                .border(
-                                                    width = if (selected) 2.dp else 1.dp,
-                                                    color = if (selected) colorScheme.primary else colorScheme.onSurface.copy(alpha = 0.25f),
-                                                    shape = CircleShape
-                                                )
-                                                .clickable { viewModel.updateFloatingLyricsSettings(floatingSettings.copy(color = c)) }
-                                        )
-                                    }
-                                }
-                            }
-
-                            SettingsToggleRow(
-                                text = appString(R.string.ui_click_to_penetrate_lock_position),
-                                checked = !floatingSettings.touchable,
-                                onCheckedChange = { viewModel.updateFloatingLyricsSettings(floatingSettings.copy(touchable = !it)) }
-                            )
                         }
                     }
-                }
                 }
                 if (currentSection == SettingsSection.Translation) {
                     item(key = "app_language") { SettingsDetailCard { AppLanguageSettings() } }
@@ -1930,7 +2007,7 @@ private fun formatCacheSize(sizeBytes: Long): String {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun LyricsPageSettingsSection(
     settings: LyricsPageSettings,
@@ -1963,20 +2040,20 @@ private fun LyricsPageSettingsSection(
         onValueChange = { onSettingsChange(settings.copy(lineHeightMultiplier = it)) },
         onHorizontalControlInteractionChanged = onHorizontalControlInteractionChanged
     )
-    Row(
+    FlowRow(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(androidx.compose.ui.res.stringResource(R.string.ui_display_area), style = MaterialTheme.typography.bodyMedium)
-        Spacer(modifier = Modifier.weight(1f))
-        SingleChoiceSegmentedButtonRow {
+        Text(androidx.compose.ui.res.stringResource(R.string.ui_display_area), modifier = Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.bodyMedium)
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.align(Alignment.CenterVertically)) {
             SegmentedButton(
                 selected = settings.displayAreaMode == 0,
                 onClick = { onSettingsChange(settings.copy(displayAreaMode = 0)) },
                 shape = SegmentedButtonDefaults.itemShape(index = 0, count = 4),
                 colors = segmentedButtonColors,
                 icon = {},
-                label = { Text(androidx.compose.ui.res.stringResource(R.string.ui_full_screen)) }
+                label = { Text(androidx.compose.ui.res.stringResource(R.string.ui_lyrics_area_full)) }
             )
             SegmentedButton(
                 selected = settings.displayAreaMode == 1,
@@ -1984,7 +2061,7 @@ private fun LyricsPageSettingsSection(
                 shape = SegmentedButtonDefaults.itemShape(index = 1, count = 4),
                 colors = segmentedButtonColors,
                 icon = {},
-                label = { Text(androidx.compose.ui.res.stringResource(R.string.ui_upper_1_4)) }
+                label = { Text(androidx.compose.ui.res.stringResource(R.string.ui_lyrics_area_top)) }
             )
             SegmentedButton(
                 selected = settings.displayAreaMode == 2,
@@ -1992,7 +2069,7 @@ private fun LyricsPageSettingsSection(
                 shape = SegmentedButtonDefaults.itemShape(index = 2, count = 4),
                 colors = segmentedButtonColors,
                 icon = {},
-                label = { Text(androidx.compose.ui.res.stringResource(R.string.ui_medium_1_4)) }
+                label = { Text(androidx.compose.ui.res.stringResource(R.string.ui_lyrics_area_middle)) }
             )
             SegmentedButton(
                 selected = settings.displayAreaMode == 3,
@@ -2000,7 +2077,7 @@ private fun LyricsPageSettingsSection(
                 shape = SegmentedButtonDefaults.itemShape(index = 3, count = 4),
                 colors = segmentedButtonColors,
                 icon = {},
-                label = { Text(androidx.compose.ui.res.stringResource(R.string.ui_next_1_4)) }
+                label = { Text(androidx.compose.ui.res.stringResource(R.string.ui_lyrics_area_bottom)) }
             )
         }
     }
@@ -2541,6 +2618,7 @@ private fun SettingsSliderRow(
     onValueChange: (Float) -> Unit,
     onValueChangeFinished: (() -> Unit)? = null,
     interactionSource: MutableInteractionSource? = null,
+    colors: SliderColors = SliderDefaults.colors(),
     onHorizontalControlInteractionChanged: (Boolean) -> Unit = {}
 ) {
     val sliderInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
@@ -2570,6 +2648,7 @@ private fun SettingsSliderRow(
             valueRange = range,
             steps = steps,
             onValueChangeFinished = onValueChangeFinished,
+            colors = colors,
             interactionSource = sliderInteractionSource,
             modifier = Modifier.fillMaxWidth()
         )

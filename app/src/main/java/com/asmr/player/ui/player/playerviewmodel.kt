@@ -13,6 +13,7 @@ import com.asmr.player.data.lyrics.lyricsTargetContextFromMediaItem
 import com.asmr.player.playback.PlaybackSnapshot
 import com.asmr.player.playback.MediaItemFactory
 import com.asmr.player.playback.PlayerConnection
+import com.asmr.player.playback.PlayMode
 import com.asmr.player.playback.sourcePlaylistId
 import com.asmr.player.playback.withSourcePlaylist
 import com.asmr.player.domain.model.Album
@@ -37,9 +38,9 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.FlowPreview
@@ -90,6 +91,18 @@ private data class PlaylistPlaybackTarget(
     val playWhenReady: Boolean,
 )
 
+internal data class ResolvedTrackDuration(val mediaId: String, val durationMs: Long)
+
+internal fun progressDurationMs(
+    mediaId: String?,
+    playerDurationMs: Long,
+    resolved: ResolvedTrackDuration?,
+): Long = when {
+    playerDurationMs > 0L -> playerDurationMs
+    resolved != null && resolved.mediaId == mediaId -> resolved.durationMs
+    else -> 0L
+}
+
 internal fun resolveListenTogetherHeartbeatDelayMs(response: ListenTogetherPresenceResponse?): Long {
     val requestedInterval = response?.heartbeatIntervalMs
         ?.takeIf { it > 0L }
@@ -139,15 +152,17 @@ class PlayerViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PlaybackSnapshot())
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    val resolvedDurationMs: StateFlow<Long> = playback
+    internal val resolvedTrackDuration: StateFlow<ResolvedTrackDuration?> = playback
         .map { it.currentMediaItem to it.durationMs.coerceAtLeast(0L) }
         .distinctUntilChanged { old, new ->
             old.first?.mediaId == new.first?.mediaId && old.second == new.second
         }
-        .flatMapLatest { (item, durationMs) ->
-            flow { emit(resolveDurationMs(item, durationMs)) }
+        .mapLatest { (item, durationMs) ->
+            item?.let {
+                ResolvedTrackDuration(it.mediaId, if (durationMs > 0L) durationMs else readLibraryDurationMs(it))
+            }
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val queue: StateFlow<List<MediaItem>> = playerConnection.queue
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -352,7 +367,7 @@ class PlayerViewModel @Inject constructor(
         messageManager.showInfo(ONLINE_MANUAL_LYRICS_MESSAGE)
     }
 
-    fun bindManualLyrics(uri: String, onSuccess: () -> Unit = {}) {
+    fun bindManualLyrics(uri: String) {
         val item = playback.value.currentMediaItem ?: return
         if (item.isOnlineMedia()) {
             showOnlineManualLyricsUnsupported()
@@ -367,7 +382,6 @@ class PlayerViewModel @Inject constructor(
                 playerConnection.requestLyricsReload()
             }.onSuccess {
                 messageManager.showSuccess(appString(R.string.ui_lyrics_added))
-                onSuccess()
             }.onFailure {
                 messageManager.showError(appString(R.string.ui_failed_to_add_lyrics))
             }
@@ -581,35 +595,11 @@ class PlayerViewModel @Inject constructor(
 
     fun cyclePlayMode() {
         val snap = playback.value
-        val currentMode = when {
-            snap.shuffleEnabled -> 2
-            snap.repeatMode == Player.REPEAT_MODE_ONE -> 1
-            else -> 0
-        }
-        val nextMode = when (currentMode) {
-            0 -> 1
-            1 -> 2
-            else -> 0
-        }
-        val modeText = when (nextMode) {
-            1 -> {
-                playerConnection.setRepeatMode(Player.REPEAT_MODE_ONE)
-                playerConnection.setShuffleEnabled(false)
-                appString(R.string.ui_single_loop)
-            }
-            2 -> {
-                playerConnection.setRepeatMode(Player.REPEAT_MODE_ALL)
-                playerConnection.setShuffleEnabled(true)
-                appString(R.string.ui_shuffle)
-            }
-            else -> {
-                playerConnection.setRepeatMode(Player.REPEAT_MODE_ALL)
-                playerConnection.setShuffleEnabled(false)
-                appString(R.string.ui_list_loop)
-            }
-        }
+        val nextMode = PlayMode.fromPlayer(snap.repeatMode, snap.shuffleEnabled).next()
+        playerConnection.setPlayMode(nextMode)
+        val modeText = appString(nextMode.labelRes)
         messageManager.showInfo(appString(R.string.ui_play_mode_2a61bc, modeText))
-        viewModelScope.launch { settingsRepository.setPlayMode(nextMode) }
+        viewModelScope.launch { settingsRepository.setPlayMode(nextMode.storageValue) }
     }
 
     fun playTracks(album: Album, tracks: List<Track>, startTrack: Track) {
@@ -901,9 +891,7 @@ class PlayerViewModel @Inject constructor(
         super.onCleared()
     }
 
-    private suspend fun resolveDurationMs(item: MediaItem?, fallback: Long): Long {
-        val safeFallback = fallback.coerceAtLeast(0L)
-        if (item == null) return safeFallback
+    private suspend fun readLibraryDurationMs(item: MediaItem): Long {
         return withContext(Dispatchers.IO) {
             val extras = item.mediaMetadata.extras
             val trackId = extras?.getLong("track_id") ?: 0L
@@ -924,7 +912,7 @@ class PlayerViewModel @Inject constructor(
                 val d = runCatching { trackDao.getTrackByPathOnce(path) }.getOrNull()?.duration ?: 0.0
                 if (d > 0.0) return@withContext (d * 1000.0).roundToLong()
             }
-            safeFallback
+            0L
         }
     }
 

@@ -38,6 +38,32 @@ class BottomChromeTest {
     val composeRule = createEaraComposeRule()
 
     @Test
+    fun customNavigationOrder_movesASecondGroupItemIntoTheFirstGroup() {
+        composeRule.setContent {
+            AsmrPlayerTheme {
+                BottomChrome(
+                    activeRoute = Routes.Library,
+                    miniPlayerVisible = false,
+                    miniPlayerDisplayMode = MiniPlayerDisplayMode.CoverOnly,
+                    onMiniPlayerDisplayModeChange = {},
+                    onOpenNowPlaying = {},
+                    onOpenQueue = {},
+                    onNavigate = {},
+                    modifier = Modifier.size(width = 360.dp, height = 120.dp),
+                    navItems = orderBottomChromeNavItems(
+                        items = bottomChromeNavItems(),
+                        order = listOf("groups", "groups", "unknown", "", Routes.Library),
+                    ),
+                )
+            }
+        }
+
+        val groups = composeRule.onNodeWithTag("bottomNavItem:groups").getUnclippedBoundsInRoot()
+        val library = composeRule.onNodeWithTag("bottomNavItem:library").getUnclippedBoundsInRoot()
+        assertTrue(groups.left < library.left)
+    }
+
+    @Test
     fun blankAreaTap_doesNotPassThroughToUnderlyingContent() {
         var underlayClicks = 0
 
