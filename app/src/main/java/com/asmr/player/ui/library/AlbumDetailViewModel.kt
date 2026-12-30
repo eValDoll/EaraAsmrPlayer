@@ -30,6 +30,7 @@ import androidx.work.workDataOf
 import com.asmr.player.BuildConfig
 import com.asmr.player.cache.AppCacheManager
 import com.asmr.player.data.local.db.AppDatabase
+import com.asmr.player.data.local.db.dao.saveSelectedOnlineSubtitleSources
 import com.asmr.player.data.local.db.dao.AlbumDao
 import com.asmr.player.data.local.db.dao.TagWithCount
 import com.asmr.player.data.local.db.dao.TrackDao
@@ -2425,9 +2426,7 @@ class AlbumDetailViewModel @Inject constructor(
                                 )
                             }
                         }
-                        if (sources.isNotEmpty()) {
-                            runCatching { database.remoteSubtitleSourceDao().insertAll(sources) }
-                        }
+                        database.saveSelectedOnlineSubtitleSources(sources)
                     }
 
                     val resourceDao = database.onlineSavedResourceDao()

@@ -4,7 +4,20 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.withTransaction
+import com.asmr.player.data.local.db.AppDatabase
 import com.asmr.player.data.local.db.entities.RemoteSubtitleSourceEntity
+
+internal suspend fun AppDatabase.saveSelectedOnlineSubtitleSources(sources: List<RemoteSubtitleSourceEntity>) {
+    if (sources.isEmpty()) return
+    withTransaction {
+        remoteSubtitleSourceDao().insertAll(sources)
+        // 仅在用户重新保存带字幕的在线音轨时解除对应路径的删除记录。
+        sources.map { it.trackId }.distinct().chunked(900).forEach { ids ->
+            trackDao().allowSubtitleAutoImportForTracks(ids)
+        }
+    }
+}
 
 @Dao
 interface RemoteSubtitleSourceDao {
