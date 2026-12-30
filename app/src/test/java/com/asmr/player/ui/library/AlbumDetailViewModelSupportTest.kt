@@ -9,6 +9,7 @@ import com.asmr.player.data.remote.api.WorkDetailsResponse
 import com.asmr.player.data.local.db.entities.AlbumEntity
 import com.asmr.player.data.local.db.entities.TrackEntity
 import com.asmr.player.domain.model.Album
+import com.asmr.player.domain.model.CollectionAvailability
 import com.asmr.player.domain.model.Track
 import com.asmr.player.ui.nav.AlbumCoverHint
 import com.asmr.player.data.remote.crawler.AlbumResourceSource
@@ -88,6 +89,21 @@ class AlbumDetailViewModelSupportTest {
             AlbumResourceSource.values().forEach { preferred ->
                 assertEquals(preferred, resolveAlbumResourceSource("RJ01707048", null, preferred, album))
             }
+        }
+    }
+
+    @Test
+    fun onlineAlbumUsesPreferenceWhenBothSitesCollectItAndOtherwiseUsesAvailableSite() {
+        val one = CollectionAvailability(hasAsmrOne = true, hasJapaneseAsmr = false)
+        val jp = CollectionAvailability(hasAsmrOne = false, hasJapaneseAsmr = true)
+        val both = CollectionAvailability(hasAsmrOne = true, hasJapaneseAsmr = true)
+        val neither = CollectionAvailability(hasAsmrOne = false, hasJapaneseAsmr = false)
+        for (preferred in AlbumResourceSource.entries) {
+            assertEquals(preferred, resolveAvailableAlbumResourceSource(preferred, both))
+            assertEquals(AlbumResourceSource.AsmrOne, resolveAvailableAlbumResourceSource(preferred, one))
+            assertEquals(AlbumResourceSource.JapaneseAsmr, resolveAvailableAlbumResourceSource(preferred, jp))
+            assertEquals(preferred, resolveAvailableAlbumResourceSource(preferred, neither))
+            assertEquals(preferred, resolveAvailableAlbumResourceSource(preferred, null))
         }
     }
 

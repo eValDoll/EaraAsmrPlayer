@@ -44,7 +44,8 @@ data class LastSearchState(
     val page: Int,
     val canGoNext: Boolean,
     val results: List<Album>,
-    val lastPage: Int? = null
+    val lastPage: Int? = null,
+    val chineseWorksFilterApplied: Boolean = false
 )
 
 internal fun LastSearchState.restoreCollectedSource(): LastSearchState {

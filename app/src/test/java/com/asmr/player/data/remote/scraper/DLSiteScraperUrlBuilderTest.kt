@@ -123,7 +123,7 @@ class DLSiteScraperUrlBuilderTest {
 
         assertEquals(1, urls.size)
         assertEquals(
-            "https://www.dlsite.com/maniax/fsr/=/show_type/1/work_category%5B0%5D/doujin/order/trend/work_type_category%5B0%5D/audio/options%5B0%5D/CHI/options%5B1%5D/CHI_HANS/options%5B2%5D/CHI_HANT/?locale=zh_CN",
+            "https://www.dlsite.com/maniax/fsr/=/show_type/1/work_category/doujin/order/trend/work_type_category/audio/options/CHI/?locale=zh_CN",
             urls.first()
         )
     }
@@ -184,7 +184,7 @@ class DLSiteScraperUrlBuilderTest {
         )
 
         assertEquals(
-            "https://www.dlsite.com/maniax/fsr/=/show_type/1/work_category%5B0%5D/doujin/order/price_d/work_type_category%5B0%5D/audio/options%5B0%5D/CHI/options%5B1%5D/CHI_HANS/options%5B2%5D/CHI_HANT/keyword/%E8%80%B3/page/2/?locale=zh_CN",
+            "https://www.dlsite.com/maniax/fsr/=/show_type/1/work_category/doujin/order/price_d/work_type_category/audio/options/CHI/keyword/%E8%80%B3/page/2/?locale=zh_CN",
             urls.single()
         )
     }

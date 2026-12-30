@@ -8,6 +8,30 @@ import org.junit.Test
 
 class DlsiteMetadataParserTest {
     @Test
+    fun chineseWorksFilterChecksDeclaredLanguagesForEachResult() {
+        val options = listOf("SND#JPN", "SND#CHI", "CHI_HANS#JPN", "CHI_HANT", "ENG#KO_KR", "")
+        val rows = options.mapIndexed { index, value ->
+            val workNo = "RJ12345$index"
+            """
+                <tr data-list_item_product_id="$workNo">
+                    <div hidden class="ga4_event_item_$workNo" data-product_id="$workNo" data-options="$value"></div>
+                    <td><div class="work_name"><a>作品 $index</a></div></td>
+                </tr>
+            """.trimIndent()
+        }.joinToString("")
+        val doc = Jsoup.parse("""
+            <div id="search_result_list" class="loading_display_open"><table>$rows</table></div>
+            <div class="page_no"><strong>3</strong><a data-value="12">最后一页</a></div>
+        """.trimIndent())
+
+        assertTrue(doc.select("tr[data-list_item_product_id] [data-options]").isEmpty())
+        val chinese = parseDlsiteSearchPage(doc, "zh_CN", 3, chineseTranslatedOnly = true)
+        assertEquals(listOf("RJ123451", "RJ123452", "RJ123453"), chinese.items.map { it.rjCode })
+        assertEquals(12, chinese.lastPage)
+        assertEquals(6, parseDlsiteSearchPage(doc, "zh_CN", 3).items.size)
+    }
+
+    @Test
     fun listReadsEachWorkFromTheVisibleTableAndUsesItsDiscountedYenPrice() {
         val doc = Jsoup.parse("""
             <html lang="zh-CN"><div id="search_result_list" class="loading_display"></div>

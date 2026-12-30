@@ -23,11 +23,29 @@ private fun parseReleaseDate(text: String): String {
 private fun String.firstInteger(): Int =
     integerInText.find(this)?.value?.replace(",", "")?.toIntOrNull() ?: 0
 
-internal fun parseDlsiteSearchPage(doc: Document, locale: String?, page: Int): DlsiteSearchResult {
-    val items = doc.select("#search_result_list.loading_display_open tr[data-list_item_product_id]").mapNotNull { row ->
+private val chineseWorkOptions = setOf("CHI", "CHI_HANS", "CHI_HANT")
+
+internal fun parseDlsiteSearchPage(
+    doc: Document,
+    locale: String?,
+    page: Int,
+    chineseTranslatedOnly: Boolean = false
+): DlsiteSearchResult {
+    val rows = doc.select("#search_result_list.loading_display_open tr[data-list_item_product_id]")
+    // DLsite 将语言选项放在独立的商品统计元素上，HTML 解析器可能将其移出表格行。
+    val chineseWorkNos = if (chineseTranslatedOnly) {
+        doc.select("[data-product_id][data-options]").mapNotNullTo(mutableSetOf()) { product ->
+            val options = product.attr("data-options").split('#')
+            DlsiteWorkNo.normalizeWorkNo(product.attr("data-product_id"))
+                .takeIf { it.isNotBlank() && options.any { option -> option in chineseWorkOptions } }
+        }
+    } else {
+        emptySet()
+    }
+    val items = rows.mapNotNull { row ->
         val workNo = DlsiteWorkNo.normalizeWorkNo(row.attr("data-list_item_product_id"))
         val titleLink = row.selectFirst(".work_name a") ?: return@mapNotNull null
-        if (workNo.isBlank()) return@mapNotNull null
+        if (workNo.isBlank() || (chineseTranslatedOnly && workNo !in chineseWorkNos)) return@mapNotNull null
 
         val tags = parseDlsiteTags(row.select(".search_tag a"))
         val image = row.selectFirst(".work_thumb img")
@@ -57,7 +75,7 @@ internal fun parseDlsiteSearchPage(doc: Document, locale: String?, page: Int): D
     }
     val pagination = doc.selectFirst(".page_no")
     val currentPage = pagination?.selectFirst("strong")?.text()?.toIntOrNull()
-        ?: if (items.isEmpty()) 1 else page
+        ?: if (rows.isEmpty()) 1 else page
     val lastLink = pagination?.select("a[data-value]")?.maxOfOrNull { it.attr("data-value").toIntOrNull() ?: 0 }
     return DlsiteSearchResult(items, maxOf(currentPage, lastLink ?: 0))
 }

@@ -203,6 +203,7 @@ class AlbumDetailViewModel @Inject constructor(
 
     private var preferredResourceSource: AlbumResourceSource? = null
     private var selectedResourceSource: AlbumResourceSource? = null
+    private var autoSelectResourceSource = false
 
     private val _uiState = MutableStateFlow<AlbumDetailUiState>(
         createRouteInitialUiState(savedStateHandle)
@@ -835,7 +836,14 @@ class AlbumDetailViewModel @Inject constructor(
         return resolvedWorkno
     }
 
-    suspend fun loadAlbumAndAwait(albumId: Long?, rjCode: String?, force: Boolean = false, initialResourceSource: AlbumResourceSource? = null) {
+    suspend fun loadAlbumAndAwait(
+        albumId: Long?,
+        rjCode: String?,
+        force: Boolean = false,
+        initialResourceSource: AlbumResourceSource? = null,
+        autoSelectResourceSource: Boolean = false
+    ) {
+        this.autoSelectResourceSource = autoSelectResourceSource
         loadAlbum(albumId, rjCode, force, initialResourceSource)
         albumLoadJob?.join()
     }
@@ -1596,6 +1604,19 @@ class AlbumDetailViewModel @Inject constructor(
                 )
             )
             try {
+                if (autoSelectResourceSource && selectedResourceSource == null &&
+                    !AlbumWorkNo.isJapaneseAsmrOnlyWork(keyRj)
+                ) {
+                    val availability = AlbumCoverHintStore.peekHint(null, keyRj)?.collectionAvailability
+                        ?: asmrOneAvailabilityApi.check(listOf(keyRj))[keyRj]
+                    val currentAfterCheck = (_uiState.value as? AlbumDetailUiState.Success)?.model ?: return@launch
+                    if (token != asmrOneLoadToken || currentAfterCheck.rjCode.trim().uppercase() != keyRj) return@launch
+                    val source = selectedResourceSource
+                        ?: resolveAvailableAlbumResourceSource(currentAfterCheck.resourceSource, availability)
+                    if (source != currentAfterCheck.resourceSource) {
+                        _uiState.value = AlbumDetailUiState.Success(currentAfterCheck.copy(resourceSource = source))
+                    }
+                }
                 val latest = (_uiState.value as? AlbumDetailUiState.Success)?.model ?: return@launch
                 if (latest.resourceSource == AlbumResourceSource.JapaneseAsmr) {
                     val result = withTimeout(30_000L) { japaneseAsmrClient.load(keyRj) }

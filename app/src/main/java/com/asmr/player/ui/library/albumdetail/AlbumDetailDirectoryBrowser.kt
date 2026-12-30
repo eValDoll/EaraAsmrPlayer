@@ -434,8 +434,8 @@ internal fun DirectoryBrowserPanel(
         onSelectedChange: (Boolean) -> Unit
     ) -> Unit
 ) {
-    val browserListState = rememberSaveable("dir-panel-v4:$panelKey", saver = LazyListState.Saver) {
-        LazyListState()
+    val browserListState = key(panelKey, currentPath) {
+        rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     }
     val listNestedScrollConnection = remember(browserListState, parentChromeState) {
         object : NestedScrollConnection {
@@ -515,10 +515,6 @@ internal fun DirectoryBrowserPanel(
     }
     val colorScheme = AsmrTheme.colorScheme
     val sectionDividerColor = colorScheme.textTertiary.copy(alpha = if (colorScheme.isDark) 0.14f else 0.09f)
-
-    LaunchedEffect(panelKey, currentPath) {
-        browserListState.scrollToItem(0)
-    }
 
     Surface(
         shape = RoundedCornerShape(DirectoryBrowserPanelCornerRadius),
