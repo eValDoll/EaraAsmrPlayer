@@ -26,12 +26,11 @@ internal fun EdgeToEdgeFullHeightSheet(
     containerColor: Color = MaterialTheme.colorScheme.background,
     contentColor: Color = MaterialTheme.colorScheme.onBackground,
     scrimColor: Color = Color.Black.copy(alpha = 0.32f),
-    content: @Composable (dismiss: () -> Unit) -> Unit
+    content: @Composable () -> Unit
 ) {
     val tablet = LocalTabletLayout.current.isTablet
     val maxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.9f
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val dismiss = state.animatedDismiss(onDismissRequest)
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         modifier = Modifier
@@ -48,6 +47,6 @@ internal fun EdgeToEdgeFullHeightSheet(
         dragHandle = null,
         windowInsets = WindowInsets(0, 0, 0, 0)
     ) {
-        content(dismiss)
+        content()
     }
 }

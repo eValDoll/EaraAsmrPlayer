@@ -5,7 +5,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -44,22 +45,53 @@ class BottomSheetMotionTest {
     }
 
     @Test
-    fun queueStaysAttachedAfterFastFlingAtEnd() = checkSheet { onDismiss, content ->
-        PlayerModalSheet(onDismissRequest = onDismiss) { _, dismiss -> content(dismiss) }
+    fun emptyAndLongListsShareHeightAndReleaseBackdropOnDismiss() {
+        val backdrop = PlayerSheetBackdrop()
+        val empty = mutableStateOf(true)
+        val open = mutableStateOf(true)
+        lateinit var close: () -> Unit
+        compose.setContent {
+            CompositionLocalProvider(LocalPlayerSheetBackdrop provides backdrop) {
+                Box(Modifier.fillMaxSize().playerSheetBackdrop(backdrop).testTag("page")) {
+                    if (open.value) {
+                        PlayerListSheet(onDismissRequest = { open.value = false }) { dismiss ->
+                            close = dismiss
+                            Box(Modifier.fillMaxSize().testTag("panel")) {
+                                if (!empty.value) {
+                                    LazyColumn { items(50) { Box(Modifier.height(56.dp)) } }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val panel = compose.onNodeWithTag("panel")
+        val resting = panel.getUnclippedBoundsInRoot()
+        val windowHeight = compose.onNodeWithTag("page").fetchSemanticsNode().size.height.toFloat()
+        compose.runOnIdle {
+            assertEquals(1f, checkNotNull(backdrop.progress)(windowHeight), 0.01f)
+            empty.value = false
+        }
+        assertEquals(resting, panel.getUnclippedBoundsInRoot())
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { close() }
+        compose.mainClock.advanceTimeBy(64)
+        compose.runOnIdle {
+            val progress = checkNotNull(backdrop.progress)(windowHeight)
+            assertTrue(progress > 0f && progress < 1f)
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals(null, backdrop.progress) }
     }
 
     @Test
-    fun playlistStaysAttachedAfterFastFlingAtEnd() = checkSheet { onDismiss, content ->
-        RoundedTopSheet(onDismissRequest = onDismiss, content = content)
-    }
-
-    private fun checkSheet(
-        sheet: @Composable (onDismiss: () -> Unit, content: @Composable (dismiss: () -> Unit) -> Unit) -> Unit
-    ) {
+    fun playerListStaysAttachedAfterFastFlingAtEnd() {
         var dismissed = false
         lateinit var close: () -> Unit
         compose.setContent {
-            sheet({ dismissed = true }) { dismiss ->
+            PlayerListSheet(onDismissRequest = { dismissed = true }) { dismiss ->
                 close = dismiss
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().testTag("list"),

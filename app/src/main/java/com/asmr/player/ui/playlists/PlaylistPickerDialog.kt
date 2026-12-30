@@ -5,7 +5,10 @@ import com.asmr.player.R
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
+import androidx.compose.ui.graphics.Color
+import com.asmr.player.ui.common.PlayerListSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -20,12 +23,24 @@ import com.asmr.player.ui.common.CollectionPickerContent
 import com.asmr.player.ui.common.CollectionPickerRow
 
 @Composable
-fun PlaylistPickerScreen(
+internal fun PlaylistPickerSheet(
+    windowSizeClass: WindowSizeClass,
+    items: List<MediaItem>,
+    onDismissRequest: () -> Unit,
+    contentColor: Color = MaterialTheme.colorScheme.onBackground,
+    viewModel: PlaylistsViewModel = hiltViewModel()
+) {
+    PlayerListSheet(onDismissRequest = onDismissRequest, contentColor = contentColor) { dismiss ->
+        PlaylistPickerContent(windowSizeClass, items, dismiss, viewModel)
+    }
+}
+
+@Composable
+private fun PlaylistPickerContent(
     windowSizeClass: WindowSizeClass,
     items: List<MediaItem>,
     onBack: () -> Unit,
-    embeddedInDialog: Boolean = false,
-    viewModel: PlaylistsViewModel = hiltViewModel()
+    viewModel: PlaylistsViewModel
 ) {
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val userPlaylists = remember(playlists) { playlists.filter { it.category == "user" } }
@@ -53,7 +68,7 @@ fun PlaylistPickerScreen(
             }
         },
         onBack = onBack,
-        embeddedInDialog = embeddedInDialog,
+        embeddedInDialog = true,
         isAdding = isAdding,
         isEmpty = userPlaylists.isEmpty(),
         emptyText = appString(R.string.ui_no_optional_list_yet),

@@ -18,7 +18,7 @@ internal fun RoundedTopSheet(
     onDismissRequest: () -> Unit,
     color: Color = MaterialTheme.colorScheme.background,
     contentColor: Color = MaterialTheme.colorScheme.onBackground,
-    content: @Composable (dismiss: () -> Unit) -> Unit
+    content: @Composable () -> Unit
 ) {
     EdgeToEdgeFullHeightSheet(
         onDismissRequest = onDismissRequest,
@@ -28,7 +28,7 @@ internal fun RoundedTopSheet(
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = color,
         contentColor = contentColor
-    ) { dismiss ->
+    ) {
         Box(
             modifier = Modifier
                 .nestedScroll(SheetListScrollConnection)
@@ -36,7 +36,7 @@ internal fun RoundedTopSheet(
                 .padding(top = 12.dp)
                 .windowInsetsPadding(StableWindowInsets.navigationBars)
         ) {
-            content(dismiss)
+            content()
         }
     }
 }
