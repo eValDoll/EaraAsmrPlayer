@@ -973,7 +973,7 @@
     <string name="ui_set_as_current" formatted="false">"Set as current"</string>
     <string name="ui_set_to_0" formatted="false">"set to 0"</string>
     <string name="ui_set_to_end" formatted="false">"set to end"</string>
-    <string name="ui_manually_bind_lyrics" formatted="false">"Manually bind lyrics"</string>
+    <string name="ui_replace_lyrics" formatted="false">"Replace lyrics"</string>
     <string name="ui_add_lyrics" formatted="false">"Add lyrics"</string>
     <string name="ui_play_queue_animation_only_belongs_to_tablet_horizontal" formatted="false">"Play queue animation only belongs to tablet horizontal screen layout"</string>
     <string name="ui_audio_spectrum_animation_only_belongs_to_horizontal_screen" formatted="false">"Audio spectrum animation only belongs to horizontal screen layout"</string>
