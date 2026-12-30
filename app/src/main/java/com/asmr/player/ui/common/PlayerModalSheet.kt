@@ -37,8 +37,7 @@ internal fun PlayerListSheet(
 ) {
     PlayerModalSheet(
         onDismissRequest = onDismissRequest,
-        contentColor = contentColor,
-        backdrop = LocalPlayerSheetBackdrop.current
+        contentColor = contentColor
     ) { _, dismiss ->
         Box(Modifier.fillMaxSize().imePadding()) { content(dismiss) }
     }
@@ -50,9 +49,9 @@ internal fun PlayerModalSheet(
     onDismissRequest: () -> Unit,
     containerColor: Color = MaterialTheme.colorScheme.background,
     contentColor: Color = MaterialTheme.colorScheme.onBackground,
-    backdrop: PlayerSheetBackdrop? = null,
     content: @Composable (maxHeight: Dp, dismiss: () -> Unit) -> Unit
 ) {
+    val backdrop = LocalPlayerSheetBackdrop.current
     val configuration = LocalConfiguration.current
     val maxHeight = playerModalSheetMaxHeightDp(configuration.screenHeightDp).dp
 

@@ -5,10 +5,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
@@ -16,7 +19,9 @@ import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.asmr.player.data.settings.EqualizerSettings
 import com.asmr.player.ui.createEaraComposeRule
+import com.asmr.player.ui.theme.AsmrPlayerTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -42,6 +47,42 @@ class BottomSheetMotionTest {
             assertEquals(Velocity(0f, -8000f), onPostFling(Velocity(0f, -500f), upward))
             assertEquals(Velocity.Zero, onPostFling(Velocity.Zero, downward))
         }
+    }
+
+    @Test
+    fun equalizerUsesPlayerBackdropUntilDismissed() {
+        val backdrop = PlayerSheetBackdrop()
+        val open = mutableStateOf(true)
+        lateinit var close: () -> Unit
+        compose.setContent {
+            AsmrPlayerTheme {
+                CompositionLocalProvider(LocalPlayerSheetBackdrop provides backdrop) {
+                    Box(Modifier.fillMaxSize().playerSheetBackdrop(backdrop).testTag("page")) {
+                        if (open.value) {
+                            PlayerModalSheet(onDismissRequest = { open.value = false }) { _, dismiss ->
+                                close = dismiss
+                                EqualizerPanel(
+                                    settings = EqualizerSettings(),
+                                    customPresets = emptyList(),
+                                    onSettingsChanged = {},
+                                    onSavePreset = {},
+                                    onDeletePreset = {},
+                                    modifier = Modifier.fillMaxSize().testTag("equalizer")
+                                        .verticalScroll(rememberScrollState())
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithTag("equalizer").assertIsDisplayed()
+        val height = compose.onNodeWithTag("page").fetchSemanticsNode().size.height.toFloat()
+        compose.runOnIdle {
+            assertEquals(1f, checkNotNull(backdrop.progress)(height), 0.01f)
+            close()
+        }
+        compose.runOnIdle { assertEquals(null, backdrop.progress) }
     }
 
     @Test
