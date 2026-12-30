@@ -16,7 +16,6 @@
     <string name="ui_login_cookie_not_obtained" formatted="false">"Login cookie not obtained"</string>
     <string name="ui_the_work_number_changed_try_syncing_again" formatted="false">"The work number changed. Try syncing again."</string>
     <string name="ui_please_log_in_to_dlsite_first_requires_cookies" formatted="false">"Please log in to DLsite first (requires cookies from play.dlsite.com)"</string>
-    <string name="ui_authentication_of_the_purchased_library_failed_401_please" formatted="false">"Authentication of the purchased library failed (401), please log in to DLsite again"</string>
     <string name="ui_failed_to_obtain_purchased_list">"Failed to obtain purchased list (%1$s)"</string>
     <string name="ui_dlsite_play_failed_to_obtain_signature">"DLsite Play failed to obtain signature (%1$s)"</string>
     <string name="ui_dlsite_play_obtains_signature_and_returns_empty" formatted="false">"DLsite Play obtains signature and returns empty"</string>
@@ -80,8 +79,6 @@
     <string name="ui_muffled_sound_wrapping_feeling" formatted="false">"Muffled sound wrapping feeling"</string>
     <string name="ui_phone_tone" formatted="false">"phone tone"</string>
     <string name="ui_narrowband_call_feeling" formatted="false">"Narrowband call feeling"</string>
-    <string name="ui_the_certification_has_expired_please_log_in_again" formatted="false">"The certification has expired, please log in again"</string>
-    <string name="ui_access_denied" formatted="false">"access denied"</string>
     <string name="ui_the_server_is_out_of_service_please_try" formatted="false">"The server is out of service, please try again later."</string>
     <string name="ui_network_connection_failed_please_check_the_network" formatted="false">"Network connection failed, please check the network"</string>
     <string name="ui_included" formatted="false">"Listed"</string>
@@ -371,9 +368,7 @@
     <string name="ui_unable_to_save_deepseek_model" formatted="false">"Unable to save DeepSeek model"</string>
     <string name="ui_unable_to_save_translation_settings" formatted="false">"Unable to save translation settings"</string>
     <string name="ui_enter_an_api_key_first" formatted="false">"Enter an API key first"</string>
-    <string name="ui_model_list_authentication_failed_check_your_api_key" formatted="false">"Model list authentication failed. Check your API key."</string>
     <string name="ui_this_service_does_not_provide_a_model_list" formatted="false">"This service does not provide a model list. Enter a model manually."</string>
-    <string name="ui_unable_to_fetch_model_list">"Unable to fetch model list (%1$s)"</string>
     <string name="ui_invalid_model_list_format" formatted="false">"Invalid model list format"</string>
     <string name="ui_this_service_returned_no_available_models" formatted="false">"This service returned no available models"</string>
     <string name="ui_google_has_detected_abnormal_traffic_on_the_current" formatted="false">"Google has detected abnormal traffic on the current network. Please check the proxy or try again later."</string>
@@ -1108,10 +1103,7 @@
     <string name="ui_search_failed_please_try_again_later" formatted="false">"Search failed, please try again later"</string>
     <string name="ui_connection_timed_out_please_try_again_later" formatted="false">"Connection timed out, please try again later"</string>
     <string name="ui_network_connection_failed_please_check_the_network_and" formatted="false">"Network connection failed, please check the network and try again"</string>
-    <string name="ui_login_has_expired_please_log_in_again" formatted="false">"Login has expired, please log in again"</string>
     <string name="ui_access_is_restricted_please_try_again_later" formatted="false">"Access is restricted, please try again later"</string>
-    <string name="ui_request_failed_please_try_again_later" formatted="false">"Request failed, please try again later"</string>
-    <string name="ui_access_is_restricted_or_risk_control_is_triggered" formatted="false">"Access is restricted or risk control is triggered, please try again later."</string>
     <string name="ui_collected_works" formatted="false">"Collected works"</string>
     <string name="ui_saving_failed_please_try_again_later" formatted="false">"Saving failed, please try again later"</string>
     <string name="ui_page_translation" formatted="false">"Page translation"</string>
@@ -1268,10 +1260,8 @@
     <string name="ui_failed_to_switch_download_directory" formatted="false">"Failed to switch download directory"</string>
     <string name="ui_unable_to_open_system_sound_settings" formatted="false">"Unable to open system sound settings"</string>
     <string name="ui_unable_to_start_model_download" formatted="false">"Unable to start model download"</string>
-    <string name="ui_api_key_failed_to_save" formatted="false">"API Key failed to save"</string>
-    <string name="ui_unable_to_fetch_deepseek_model_list" formatted="false">"Unable to fetch DeepSeek model list"</string>
+    <string name="ui_api_key_failed_to_save" formatted="false">Unable to save the DeepSeek API key.</string>
     <string name="ui_api_url_changed_enter_your_api_key_again" formatted="false">"API URL changed. Enter your API key again."</string>
-    <string name="ui_unable_to_fetch_model_list_7c8fa4" formatted="false">"Unable to fetch model list"</string>
     <string name="ui_translation_settings_saved" formatted="false">"Translation settings saved"</string>
     <string name="ui_check_for_updates_failed" formatted="false">"Check for updates failed"</string>
     <string name="ui_download_file_is_invalid" formatted="false">"Download file is invalid"</string>
@@ -1295,7 +1285,6 @@
     <string name="ui_asmr_one_request_failed_please_go_to_settings" formatted="false">"ASMR One request failed, please go to \"Settings → Service Status and Proxy\" and try to switch the mirror site and try again."</string>
     <string name="ui_the_current_site_connection_failed_please_try_switching" formatted="false">"The current site connection failed, please try switching to other sites"</string>
     <string name="ui_operation_failed_please_try_again_later" formatted="false">"Operation failed, please try again later"</string>
-    <string name="ui_login_status_has_expired_please_log_in_again" formatted="false">"Login status has expired. Please log in again and try again."</string>
     <string name="ui_access_is_currently_restricted_please_try_again_later" formatted="false">"Access is currently restricted, please try again later."</string>
     <string name="ui_no_relevant_content_found_please_check_and_try" formatted="false">"No relevant content found, please check and try again"</string>
     <string name="ui_the_request_is_too_frequent_please_try_again" formatted="false">"The request is too frequent, please try again later"</string>
@@ -1319,7 +1308,6 @@
     <string name="ui_player_sound_effects">Sound effects</string>
     <string name="ui_player_sleep_timer">Sleep timer</string>
     <string name="ui_player_floating_lyrics">Floating subtitles</string>
-    <string name="ui_purchased_login_required">Sign in before searching purchased works</string>
     <string name="ui_trial_zip">Trial download (ZIP)</string>
     <string name="ui_translation_service_name">%1$s translation service</string>
     <string name="ui_http_message_action">%1$s. %2$s</string>
@@ -1407,4 +1395,15 @@
     <string name="library_busy">Try again after the current file operation finishes</string>
     <string name="webdav_switch_failed">Could not switch libraries</string>
     <string name="nas_library">NAS library</string>
+    <string name="remote_service">Remote service</string>
+    <string name="service_error">%1$s: %2$s</string>
+    <string name="request_authentication_failed">Request authentication failed.</string>
+    <string name="request_failed_status">Request failed (%1$d).</string>
+    <string name="dlsite_session_expired">Your DLsite session expired. Sign in to DLsite again.</string>
+    <string name="model_key_authentication_failed">API key rejected.</string>
+    <string name="model_key_access_denied">Access denied. Check key permissions.</string>
+    <string name="model_list_error">%1$s models: %2$s</string>
+    <string name="search_source_error">%1$s search failed: %2$s</string>
+    <string name="retry_later">Try again later.</string>
+    <string name="dlsite_purchased">DLsite purchases</string>
 </resources>

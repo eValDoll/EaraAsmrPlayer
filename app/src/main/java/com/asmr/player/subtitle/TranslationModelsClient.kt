@@ -41,9 +41,11 @@ internal class TranslationModelsClient(client: OkHttpClient) {
             .get().build()
         execute(calls.newCall(request)).use { response ->
             if (!response.isSuccessful) throw IOException(when (response.code) {
-                401, 403 -> appString(R.string.ui_model_list_authentication_failed_check_your_api_key)
+                401 -> appString(R.string.model_key_authentication_failed)
+                403 -> appString(R.string.model_key_access_denied)
+                429 -> appString(R.string.ui_the_request_is_too_frequent_please_try_again)
                 404, 405, 501 -> appString(R.string.ui_this_service_does_not_provide_a_model_list)
-                else -> appString(R.string.ui_unable_to_fetch_model_list, response.code)
+                else -> appString(R.string.request_failed_status, response.code)
             })
             parseTranslationModels(response.body?.string().orEmpty())
         }

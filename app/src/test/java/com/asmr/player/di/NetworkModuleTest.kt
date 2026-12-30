@@ -6,7 +6,14 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class NetworkModuleTest {
+class NetworkModuleTest : com.asmr.player.LocalizedRobolectricTest() {
+    @Test
+    fun serviceName_identifiesDlsiteWithoutMatchingUnrelatedHosts() {
+        assertEquals("DLsite Play", networkServiceName("play.dlsite.com"))
+        assertEquals("DLsite", networkServiceName("www.dlsite.com"))
+        assertEquals("远程服务", networkServiceName("notdlsite.com"))
+    }
+
     @Test
     fun deepSeekDispatcher_allowsTenRequestsToTheSameHost() {
         val dispatcher = createDeepSeekDispatcher()
